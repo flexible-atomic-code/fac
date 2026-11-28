@@ -260,7 +260,7 @@ extern double AMU;
 #define GROUP_NAME_LEN     17
 #define MAX_GROUPS         1024
 #define MAX_OPTGRPS        8192
-#define MAX_SYMMETRIES     512
+#define MAX_SYMMETRIES     1024
 #define CONFIGS_BLOCK      256
 #define STATES_BLOCK       2048
 
