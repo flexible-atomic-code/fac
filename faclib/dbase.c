@@ -8501,7 +8501,7 @@ int JoinDBase(char *pref, int nk, int *ks, int ic) {
   return 0;
 }
 
-void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
+void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   int k, i, j, t, n, nb, nlevs, clevs, ni0, ni1, vn, vni, vn0, z;
   char ifn[1024], ofn[1024], buf[1024];
   char a[8], nc0[10*LNCOMPLEX], sn0[10*LSNAME], nm0[10*LNAME];
@@ -8530,7 +8530,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
   int ilow2ph[3], iup2ph[3];
   double elow2ph[3], eup2ph[3];
   int nexc, ncap, nt, nd, ix, ibx, ifx, ib, cn0, cn1, cn2;
-  int ia, *nm, *nklevs, *igk, *ifk, kk, kk1;
+  int ia, *nm, *nklevs, *igk, *ifk, kk, kk1, k0;
   short ***nc, nqc[N_ELEMENTS1], *muta, iuta0;
   double zh, t0, dt, d0, dd, *egk, **eo, eip, wt0, wt1, tt0, tt1;
   float ***pai;
@@ -8538,6 +8538,14 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
   int nbk, kbk, ibk, mbk, sbk, nq, i0, i1, i2, i3, utr;
   unsigned char *rrq;
 
+  if (k0i == 0) {
+    k0 = k1-1;
+    if (k0 == 0) k0 = 1;
+  } else if (k0i < 0) {
+    k0 = k1;
+  } else {
+    k0 = k0i;
+  }
   tt0 = WallTime();
   ncap = 0;
   if (nexc0 <= 0) nexc0 = 99;
@@ -9005,7 +9013,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
       }      
     }
 
-    if (k == k0) {
+    if (k == k0 && (k0i > 0 || k0 == k1)) {
       FSEEK(f0, SIZE_F_HEADER, SEEK_SET);
       for (nb = 0; nb < fh.nblocks; nb++) {
 	iuta = muta[k-k0];
@@ -9082,6 +9090,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
   wt1 = WallTime();
   printf(" %d %.3e\n", mesize, wt1-wt0);
   for (k = k1; k >= k0; k--) {
+    if (k == k0 && k0i <= 0) break;
     wt0 = WallTime();
     printf("processing %d %d ... ", z, k);
     fflush(stdout);
