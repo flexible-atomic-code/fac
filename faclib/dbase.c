@@ -8530,7 +8530,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   int ilow2ph[3], iup2ph[3];
   double elow2ph[3], eup2ph[3];
   int nexc, ncap, nt, nd, ix, ibx, ifx, ib, cn0, cn1, cn2;
-  int ia, *nm, *nklevs, *igk, *ifk, kk, kk1, k0;
+  int ia, *nm, *nklevs, *igk, *ifk, kk, kk1, k0, k0j;
   short ***nc, nqc[N_ELEMENTS1], *muta, iuta0;
   double zh, t0, dt, d0, dd, *egk, **eo, eip, wt0, wt1, tt0, tt1;
   float ***pai;
@@ -8540,11 +8540,14 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
 
   if (k0i == 0) {
     k0 = k1-1;
+    k0j = k0;
     if (k0 == 0) k0 = 1;
   } else if (k0i < 0) {
     k0 = k1;
+    k0j = k0;
   } else {
     k0 = k0i;
+    k0j = k0;
   }
   tt0 = WallTime();
   ncap = 0;
@@ -8571,7 +8574,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   ei = malloc(sizeof(double)*nk);
   nplevs = malloc(sizeof(int)*nk);
   FILE *frp0, *frp1;
-  sprintf(ofn, "%s%02d%02db.rp", pref, k0, k1);
+  sprintf(ofn, "%s%02d%02db.rp", pref, k0j, k1);
   frp1 = fopen(ofn, "w");
   mbk = 10;
   sbk = mbk*(mbk+1);
@@ -8604,7 +8607,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
     }
     fclose(frp1);
   }
-  sprintf(ofn, "%s%02d%02db.uf", pref, k0, k1);
+  sprintf(ofn, "%s%02d%02db.uf", pref, k0j, k1);
   frp1 = fopen(ofn, "w");
   if (frp1 != NULL) {
     for (k = k1; k >= k0; k--) {
@@ -8643,7 +8646,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   }
   iuta0 = iuta;
   for (i = 0; i < 7; i++) {
-    sprintf(ofn, "%s%02d%02db.%s", pref, k0, k1, ext[i]);
+    sprintf(ofn, "%s%02d%02db.%s", pref, k0j, k1, ext[i]);
     fh1[i].atom = z;
     strcpy(fh1[i].symbol, a);
     fh1[i].type = types[i];
@@ -9080,7 +9083,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   }
   CloseFile(f1[0], &fh1[0]);
   wt0 = WallTime();
-  sprintf(ifn, "%s%02d%02db.en", pref, k0, k1);
+  sprintf(ifn, "%s%02d%02db.en", pref, k0j, k1);
   printf("build EN mem: %d %d %s ...", k0, k1, ifn);
   fflush(stdout);
   MemENTableWC(ifn, k0, ifk, nc);
@@ -9090,7 +9093,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   wt1 = WallTime();
   printf(" %d %.3e\n", mesize, wt1-wt0);
   for (k = k1; k >= k0; k--) {
-    if (k == k0 && k0i <= 0) break;
+    if (k == k0 && k0i <= 0 && k < k1) break;
     wt0 = WallTime();
     printf("processing %d %d ... ", z, k);
     fflush(stdout);
@@ -9609,8 +9612,8 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
       }
       if (k) {
 	wt0 = WallTime();	
-	sprintf(ifn, "%s%02d%02db.%s", pref, k0, k1, ext[i]);
-	sprintf(ofn, "%s%02d%02da.%s", pref, k0, k1, ext[i]);
+	sprintf(ifn, "%s%02d%02db.%s", pref, k0j, k1, ext[i]);
+	sprintf(ofn, "%s%02d%02da.%s", pref, k0j, k1, ext[i]);
 	printf("print table: %s %s ...", ifn, ofn);
 	fflush(stdout);
 	PrintTable(ifn, ofn, 1);
