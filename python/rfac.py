@@ -1051,8 +1051,12 @@ def read_rr(filename):
             delta_e.append(float(a[4]))
             delta_l.append(int(a[5]))
 
-            parameters_list.append([float(l) for l in lines[idx].split()])
-            idx += 1
+            if block['QKMODE'] == 2:  # FIT mode
+                parameters_list.append([float(l) for l in lines[idx].split()])
+                idx += 1
+            else:
+                # non-FIT mode
+                parameters_list.append([])
 
             tr_rr = []
             tr_pi = []
