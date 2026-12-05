@@ -978,16 +978,19 @@ int IdxGround(int z, int k, int *c, int md) {
   int i;  
   i = (z*(z-1))/2 + k-1;
   if (md == -10) {
+    // -10 looks up NIST data
     *c = 0;
     return i;
   }
   if (md == -11) {
+    // -11 looks up FAC precalculated table
     *c = 1;
     return i;
   }
   if (md < 0) md = 2;
   double e = _ipot[i];
   if (e < 1e-6 || ((e-(int)e) < 0.001 && z-k >= md)) {
+    // >md ionized and nist ip does not have enough sig. dig., use FAC
     *c = 1;
   } else {
     *c = 0;

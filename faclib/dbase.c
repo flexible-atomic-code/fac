@@ -8501,7 +8501,7 @@ int JoinDBase(char *pref, int nk, int *ks, int ic) {
   return 0;
 }
 
-void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
+void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   int k, i, j, t, n, nb, nlevs, clevs, ni0, ni1, vn, vni, vn0, z;
   char ifn[1024], ofn[1024], buf[1024];
   char a[8], nc0[10*LNCOMPLEX], sn0[10*LSNAME], nm0[10*LNAME];
@@ -8530,7 +8530,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
   int ilow2ph[3], iup2ph[3];
   double elow2ph[3], eup2ph[3];
   int nexc, ncap, nt, nd, ix, ibx, ifx, ib, cn0, cn1, cn2;
-  int ia, *nm, *nklevs, *igk, *ifk, kk, kk1;
+  int ia, *nm, *nklevs, *igk, *ifk, kk, kk1, k0, k0j;
   short ***nc, nqc[N_ELEMENTS1], *muta, iuta0;
   double zh, t0, dt, d0, dd, *egk, **eo, eip, wt0, wt1, tt0, tt1;
   float ***pai;
@@ -8538,6 +8538,17 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
   int nbk, kbk, ibk, mbk, sbk, nq, i0, i1, i2, i3, utr;
   unsigned char *rrq;
 
+  if (k0i == 0) {
+    k0 = k1-1;
+    k0j = k0;
+    if (k0 == 0) k0 = 1;
+  } else if (k0i < 0) {
+    k0 = k1;
+    k0j = k0;
+  } else {
+    k0 = k0i;
+    k0j = k0;
+  }
   tt0 = WallTime();
   ncap = 0;
   if (nexc0 <= 0) nexc0 = 99;
@@ -8563,7 +8574,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
   ei = malloc(sizeof(double)*nk);
   nplevs = malloc(sizeof(int)*nk);
   FILE *frp0, *frp1;
-  sprintf(ofn, "%s%02d%02db.rp", pref, k0, k1);
+  sprintf(ofn, "%s%02d%02db.rp", pref, k0j, k1);
   frp1 = fopen(ofn, "w");
   mbk = 10;
   sbk = mbk*(mbk+1);
@@ -8596,7 +8607,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
     }
     fclose(frp1);
   }
-  sprintf(ofn, "%s%02d%02db.uf", pref, k0, k1);
+  sprintf(ofn, "%s%02d%02db.uf", pref, k0j, k1);
   frp1 = fopen(ofn, "w");
   if (frp1 != NULL) {
     for (k = k1; k >= k0; k--) {
@@ -8635,7 +8646,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
   }
   iuta0 = iuta;
   for (i = 0; i < 7; i++) {
-    sprintf(ofn, "%s%02d%02db.%s", pref, k0, k1, ext[i]);
+    sprintf(ofn, "%s%02d%02db.%s", pref, k0j, k1, ext[i]);
     fh1[i].atom = z;
     strcpy(fh1[i].symbol, a);
     fh1[i].type = types[i];
@@ -9005,7 +9016,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
       }      
     }
 
-    if (k == k0) {
+    if (k == k0 && (k0i > 0 || k0 == k1)) {
       FSEEK(f0, SIZE_F_HEADER, SEEK_SET);
       for (nb = 0; nb < fh.nblocks; nb++) {
 	iuta = muta[k-k0];
@@ -9072,7 +9083,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
   }
   CloseFile(f1[0], &fh1[0]);
   wt0 = WallTime();
-  sprintf(ifn, "%s%02d%02db.en", pref, k0, k1);
+  sprintf(ifn, "%s%02d%02db.en", pref, k0j, k1);
   printf("build EN mem: %d %d %s ...", k0, k1, ifn);
   fflush(stdout);
   MemENTableWC(ifn, k0, ifk, nc);
@@ -9082,6 +9093,7 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
   wt1 = WallTime();
   printf(" %d %.3e\n", mesize, wt1-wt0);
   for (k = k1; k >= k0; k--) {
+    if (k == k0 && k0i <= 0 && k < k1) break;
     wt0 = WallTime();
     printf("processing %d %d ... ", z, k);
     fflush(stdout);
@@ -9600,8 +9612,8 @@ void CombineDBase(char *pref, int k0, int k1, int kic, int nexc0, int ic) {
       }
       if (k) {
 	wt0 = WallTime();	
-	sprintf(ifn, "%s%02d%02db.%s", pref, k0, k1, ext[i]);
-	sprintf(ofn, "%s%02d%02da.%s", pref, k0, k1, ext[i]);
+	sprintf(ifn, "%s%02d%02db.%s", pref, k0j, k1, ext[i]);
+	sprintf(ofn, "%s%02d%02da.%s", pref, k0j, k1, ext[i]);
 	printf("print table: %s %s ...", ifn, ofn);
 	fflush(stdout);
 	PrintTable(ifn, ofn, 1);
@@ -10059,7 +10071,7 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
   LEVGRP *rg[N_ELEMENTS1];
   EN_RECORD *ra[N_ELEMENTS1];  
   TFILE *f0, *f1[7];
-  double ei, des, te, e, cs, des0, des1, egrd[N_ELEMENTS1];
+  double ei, des, te, e, cs, cx, des0, des1, egrd[N_ELEMENTS1];
   float fte;
   int *im, tlevs, nt0, nt1, nt2, minlevs, maxlevs;
   double wt0, wt1, tt0, tt1;
@@ -10622,14 +10634,16 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
     if (f1[2]) {
       CE_RECORD **rt;
       CE_HEADER ht;
-      double data[2+(1+MAXNUSR)*3], ratio;
+      double data[4+(2+MAXNUSR)*4], ratio;
       int neg = 6;
+      int xce = XCEMode();
       SetCEEGridType(1);
       SetUsrCEEGridType(1);
       SetCEPWGridType(0);
       SetCETEGrid(-1, 0.0, 0.0);
       SetCEEGrid(neg, 0.05, 25.0, 1.0);
       SetUsrCEEGrid(neg, 0.05, 25.0, 1.0);
+      SetXCEMode(0);
       for (k = z; k >= 0; k--) {
 	if (ngrp[k] == 0) continue;
 	wt0 = WallTime();
@@ -10655,7 +10669,6 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
 	    free(h2.usr_egrid);
 	    continue;
 	  }
-	  PrepCECrossHeader(&h2, data);
 	  for (i = 0; i < h2.ntransitions; i++) {
 	    n = ReadCERecord(f0, &r2, swp, &h2);
 	    if (n == 0) break;
@@ -10676,17 +10689,21 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
 		rt[j]->lower = rg[k][ilo].r.ilev;
 		rt[j]->upper = rg[k][iup].r.ilev;
 	      }
-	      PrepCECrossRecord(0, &r2, &h2, data);
+	      PrepCECrossRecord(0, &r2, &h2, data, fh.atom);
 	      te = mem_en_table[r2.upper].energy - mem_en_table[r2.lower].energy;
 	      for (t = 0; t < neg; t++) {
 		e = te*ht.egrid[t]*HARTREE_EV;
-		cs = InterpolateCECross(e, &r2, &h2, data, &ratio);
+		cs = InterpolateCECross(e, &r2, &h2, data, &cx, &ratio, 1);
 		rt[j]->strength[t] += cs;	      
 	      }
-	      if (r2.bethe >= 0.0) {
+	      if (r2.born[1] > EPS30) {
+		if (rt[j]->born[1] < EPS30) {
+		  rt[j]->born[1] = r2.born[1];
+		}
 		rt[j]->bethe += r2.bethe;
-		rt[j]->born[0] += r2.born[0];
-		rt[j]->born[1] += r2.born[1]*r2.born[0];
+		e = rt[j]->born[1]*HARTREE_EV;
+		cs = InterpolateCECross(e, &r2, &h2, data, &cx, &ratio, 1);
+		rt[j]->born[0] += cs;		
 	      }
 	    }
 	    free(r2.strength);
@@ -10709,8 +10726,12 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
 	    }
 	  }
 	  if (t) {
-	    if (rt[i]->born[0] > 0) {
-	      rt[i]->born[1] /= rt[i]->born[0];
+	    if (rt[i]->born[1] > 0) {
+	      if (rt[i]->bethe > 0) {
+		e = rt[i]->born[1];
+		te = ra[k][rt[i]->upper].energy-ra[k][rt[i]->lower].energy;
+		rt[i]->born[0] -= rt[i]->bethe*log(1+e/te);
+	      }
 	    } else {
 	      rt[i]->bethe = -1.0;
 	    }
@@ -10725,6 +10746,7 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
 	wt1 = WallTime();
 	printf(" %d %d %.3e\n", nt0, nt1, wt1-wt0);
       }
+      SetXCEMode(xce);
     }
 
     if (f1[3]) {

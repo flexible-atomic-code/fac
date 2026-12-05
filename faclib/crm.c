@@ -70,7 +70,7 @@ static int _sp_trm = 1;
 static int _rates_block = RATES_BLOCK;
 static int _lblock_block = LBLOCK_BLOCK;
 
-static double _ce_data[2+(1+MAXNUSR)*2];
+static double _ce_data[4+(2+MAXNUSR)*4];
 static double _rr_data[1+MAXNUSR*4];
 static int _ce_bethe = 0;
 
@@ -125,30 +125,6 @@ static double _mfd4[10] = {0.75575757,  0.96542404,  1.22862064,
 			   0.03221276,  0.01401347,  0.24654512,
 			   0.95572507,  0.1262922
 };
-
-static double _gff_HummerD[88] = {
-	8.98694018e+00, -4.00951586e+00,  8.80887127e-01,  2.64024511e-02,
-       -4.58064591e-02, -3.56805570e-03,  2.82779807e-03,  3.36586020e-04,
-       -8.00693699e-01,  9.46602170e-01,  9.04340253e-02, -9.60845145e-02,
-       -1.88562986e-02,  1.05031389e-02,  2.80088996e-03, -1.07820920e-03,
-       -3.78130510e-01,  1.10272633e-01, -1.54361918e-02,  8.31056111e-03,
-        2.17962052e-02,  4.25972629e-03, -4.18158879e-03, -1.77020833e-03,
-        1.87721313e-02, -1.00488570e-01, -5.48336638e-02, -4.52015441e-03,
-        8.36653043e-03,  3.70027393e-03,  6.88932042e-04,  9.46031320e-05,
-        7.30015839e-02,  3.57678550e-03, -4.54530702e-03, -1.01796560e-02,
-       -9.53021192e-03, -3.45018616e-03,  1.04048291e-03,  1.40707354e-03,
-       -1.74467155e-03,  2.86401386e-02,  1.90339484e-02,  7.09107449e-03,
-       -9.66837139e-04, -2.99910746e-03, -1.82064223e-03, -3.87408208e-04,
-       -1.70726837e-02, -4.69425478e-03,  1.31169152e-03,  5.31670314e-03,
-        5.17819310e-03,  2.45122893e-03, -2.27732161e-05, -8.18235906e-04,
-        2.56733166e-04, -9.15533997e-03, -6.99747919e-03, -3.57151864e-03,
-       -2.09610104e-04,  1.55382249e-03,  1.50958469e-03,  6.21262784e-04,
-        4.09832253e-03,  1.63521846e-03, -5.91888350e-04, -2.33309105e-03,
-       -2.48413831e-03, -1.35999606e-03, -5.37142615e-05,  5.55354956e-04,
-        3.83756240e-05,  2.93832523e-03,  2.39374706e-03,  1.32883981e-03,
-        9.13501331e-05, -7.13725230e-04, -7.65684816e-04, -3.50468380e-04,
-       -8.49199182e-04, -3.61532773e-04,  3.14801526e-04,  8.90920765e-04,
-        9.86973752e-04,  6.13467118e-04,  1.06888339e-04, -2.04608010e-04};
 
 #pragma omp threadprivate(_ce_data, _rr_data)
 
@@ -1887,7 +1863,6 @@ int InitBlocks(void) {
 	  a /= b;
 	  double zt = z-ion->nele+1.0;
 	  double fij = a/(ion->j[r->f]+1.0);
-	  double eta = de/(3*tea*(ion->j[r->i]+1.0));
 	  double za = zt*FINE_STRUCTURE_CONST;
 	  int type = TransitionType(blk1->ncomplex, blk2->ncomplex);
 	  int nlo = type%100;
@@ -1897,11 +1872,11 @@ int InitBlocks(void) {
 	  double rij = sqrt(fij*1.5*_starkrij*(ion->j[r->i]+1.0)/rde);
 	  if (nup == 2 && nlo == 2 && ion->nele == 1) rij *= _starkrij2;
 	  b = zt-1.0;
-	  b = Max(0.05, b);
+	  b = Max(0.01, b);
 	  b = 0.5*b*b/tea;
 	  double wp = 1.364e-7*sqrt(electron_density);
 	  wp = Max(wp, de);
-	  b = GauntHummer(b, wp/tea);
+	  b = GauntTFF(b, wp/tea, 6);
 	  if (ion->nele < z) {
 	    b *= 3/(1+2/(zt*zt*zt));
 	  }	  
@@ -1929,8 +1904,8 @@ int InitBlocks(void) {
 #pragma omp atomic
 	    blk2->rc1[kf] += rup;
 	  }
-	  //if (r->i == 6) {
-	  //  printf("ri: %d %d %g %g %g %g %g %g %g %g %g %g %g\n", r->f, nup, zt, fij, eta, rij, de, rdne, rdn, ri0, ri1, blk1->rc1[j], blk1->rc2[j]);	    
+	  //if (r->i == 1 && r->f == 0) {
+	  //  printf("ri: %d %d %g %g %g %g %g %g %g %g %g %g %g\n", r->f, nup, zt, a, b, rij, de, rdne, rdn, ri0, ri1, blk1->rc1[j], blk1->rc2[j]);	    
 	  //}
 	}
       }
@@ -2098,7 +2073,7 @@ int InitBlocks(void) {
       m = blk1->iion;
     }
   }
-      
+  
   return 0;
 }
 
@@ -3141,7 +3116,7 @@ int RateTable(char *fn, int nc, char *sc[], int md) {
   return 0;
 }
 
-void FixNorm(int m) {
+void FixNorm(int miter) {
   LBLOCK *blk1;
   ION *ion;
   int k0, k1, iion, k, p, i, n;
@@ -3150,26 +3125,9 @@ void FixNorm(int m) {
   n = blocks->dim;
   x = bmatrix + n*n;
   for (i = 0; i < n; i++) x[i] = 0.0;
-
-  if (norm_mode == 3) {
-    x[0] = 1.0;
-    p = 0;
-    for (k = 0; k < n; k++) {
-      bmatrix[p] = 1.0;
-      p += n;
-    }
-    for (k = 0; k < ions->dim; k++) {
-      ion = (ION *) ArrayGet(ions, k);
-      den = ion->n0;
-      if (den+1 != 1) {
-	blk1 = ion->iblock[0];
-	if (blk1 != NULL) {
-	  p = blk1->ib;
-	  x[p] = den;
-	}
-      }
-    }
-  } else if (norm_mode == 2) {
+  
+  if (norm_mode == 2) {
+    //normalize to sum of all ions 
     den = 0.0;
     if (ion0.n0 > 0) den += ion0.n0;
     for (i = 0; i < ions->dim; i++) {
@@ -3201,7 +3159,7 @@ void FixNorm(int m) {
 	    x[k0] = den;
 	    p = k0;
 	    for (k = 0; k < n; k++) {
-	      if (norm_mode == 1) {
+	      if (norm_mode > 0) {
 		if (k < k1 && k >= k0) bmatrix[p] = 1.0;
 		else bmatrix[p] = 0.0;
 	      } else {
@@ -3225,7 +3183,7 @@ void FixNorm(int m) {
       x[k0] = den;
       p = k0;
       for (k = 0; k < n; k++) {
-	if (norm_mode == 1) {
+	if (norm_mode > 0) {
 	  if (k < k1 && k >= k0) bmatrix[p] = 1.0;
 	  else bmatrix[p] = 0.0;
 	} else {       
@@ -3234,7 +3192,20 @@ void FixNorm(int m) {
 	}
 	p += n;
       }
-    } 
+    }
+    if (norm_mode > 1) {
+      // norm_mode=3, same as 1, but first eq. normalize sum of all ions
+      den = 0.0;
+      for (i = 0; i < n; i++) {
+	den += x[i];
+      }
+      x[0] = den;
+      p = 0;
+      for (k = 0; k < n; k++) {
+	bmatrix[p] = 1.0;
+	p += n;
+      }
+    }
   }
 }
 
@@ -3734,6 +3705,7 @@ int BlockPopulation(int miter) {
 
     if (info != 0) {
       printf("Error in solving BlockMatrix: %d\n", info);
+      DumpRates("error.bm", 0, 0, -1, 1);
       exit(1);
     }
 
@@ -4447,6 +4419,7 @@ int SpecTable(char *fn, int rrc, double strength_threshold) {
       r.rrate = ion->j[m]+1.0;
       r.trate = blk->total_rate[p];
       r.wstk = 0.0;
+      r.wimp = 0.0;
       rx.sdev = 0.0;
       r.strength = blk->n[p];
       WriteSPRecord(f, &r, &rx, iuta);
@@ -4563,8 +4536,8 @@ int SpecTable(char *fn, int rrc, double strength_threshold) {
 		}
 		r.wstk = CalcStarkQC(&we0, wi0, _stark_wd, ion->nele);
 		r.wimp = we0;
-		//if (r.upper == 6 && r.lower == 0) {
-		//  printf("ws: %g %g %g %g %g\n", r.trate, wi0[0], _stark_wd, r.wimp, r.wstk);
+		//if (r.upper == 1 && r.lower == 0) {
+		//  printf("ws: %g %g %g %g %g %g %g\n", r.trate, wi0[0], _stark_wd, r.wimp, r.wstk, iblk->rc1[ion->ilev[rt->i]],fblk->rc1[ion->ilev[rt->f]]);
 		//}
 		free(wi0);
 	      } else {
@@ -5724,7 +5697,7 @@ int SetCXRates(int m0, char *tgt) {
 
 int SetCERates(int inv) {
   int nb, i, j, ib, jb, nrb;
-  int n, m, m1, k;
+  int n, m, m1, m2, k;
   int j1, j2;
   int p, q;
   ION *ion;
@@ -5772,36 +5745,19 @@ int SetCERates(int inv) {
       }
       m = h.n_usr;
       m1 = m + 1;
-#pragma omp parallel default(shared) private(x, y, data, j)
-      {
-	data = _ce_data;
-	y = data + 2;
-	x = y + m1;
-	if (h.tegrid[0] < 0) {
-	  data[0] = -1.0;
-	  for (j = 0; j < m; j++) {
-	    x[j] = log(1 + eusr[j]);
-	  }
-	  x[m] = eusr[m-1]/(1+eusr[m-1]);
-	} else {
-	  data[0] = (h.te0*HARTREE_EV + bte)/bms;
-	  for (j = 0; j < m; j++) {
-	    x[j] = log((data[0] + eusr[j]*HARTREE_EV)/data[0]);
-	  }	  
-	  x[m] = eusr[m-1]/(data[0]/HARTREE_EV+eusr[m-1]);
-	}
-      }
+      m2 = m + 2;
       nrb = Min(NRTB, h.ntransitions);
       jb = 0;
       for (i = 0; i < h.ntransitions; i++) {
 	n = ReadCERecord(f, &r[jb++], swp, &h);
 	if (jb == nrb) {
 	  ResetWidMPI();
-#pragma omp parallel default(shared) private(ib, j1, j2, e, cs, j, data, y)
+#pragma omp parallel default(shared) private(ib, j1, j2, e, cs, j, data, x, y)
 	  {
 	  data = _ce_data;
-	  y = data + 2;
-	  double b, c;
+	  y = data + 4;
+	  x = y + m2;
+	  double a, b, c;
 	  int w = 0;
 	  for (ib = 0; ib < nrb; ib++) {
 	    int skip = SkipWMPI(w++);
@@ -5817,12 +5773,34 @@ int SetCERates(int inv) {
 	    j1 = ion->j[r[ib].lower];
 	    j2 = ion->j[r[ib].upper];
 	    e = ion->energy[r[ib].upper] - ion->energy[r[ib].lower];
+	    data[0] = (e+bte)/bms;
 	    data[1] = r[ib].bethe;
+	    data[2] = e;
+	    data[3] = fh.atom-h.nele;
 	    cs = r[ib].strength;
 	    y[m] = r[ib].born[0];
-	    for (j = 0; j < m; j++) {
-	      y[j] = cs[j];
+	    y[m1] = y[m];
+	    if (h.tegrid[0] < 0) {
+	      for (j = 0; j < m; j++) {
+		y[j] = cs[j];
+		x[j] = eusr[j]*e;
+	      }
+	    } else {
+	      for (j = 0; j < m; j++) {
+		y[j] = cs[j];
+		x[j] = eusr[j];
+	      }
 	    }
+	    x[m1] = r[ib].born[1];
+	    if (x[m1] > 0) {
+	      if (x[m1] < x[m-1]*2) x[m1] = x[m-1]*2;
+	      x[m] = pow(x[m-1],0.25)*pow(x[m1],0.75);
+	      b = log(x[m1]/x[m-1]);
+	      a = y[m-1] - r[ib].bethe*log(1+x[m-1]/e);
+	      c = (y[m1]-a)/b;
+	      y[m] = y[m1] + c*log(x[m]/x[m1]);
+	    }
+	    PrepCECrossData(m, data);
 	    CERate(&(rt[ib].dir), &(rt[ib].inv), inv, j1, j2, e, m,
 		   data, rt[ib].i, rt[ib].f);
 	    if (ion->ace > 0) {
@@ -5864,36 +5842,19 @@ int SetCERates(int inv) {
 	}
 	m = h.n_usr;
 	m1 = m + 1;
-#pragma omp parallel default(shared) private(x, y, data, j)
-	{
-	  data = _ce_data;
-	  y = data + 2;
-	  x = y + m1;
-	  if (h.tegrid[0] < 0) {
-	    data[0] = -1.0;
-	    for (j = 0; j < m; j++) {
-	      x[j] = log(1 + eusr[j]);
-	    }
-	    x[m] = eusr[m-1]/(1+eusr[m-1]);
-	  } else {
-	    data[0] = (h.te0*HARTREE_EV + bte)/bms;
-	    for (j = 0; j < m; j++) {
-	      x[j] = log((data[0] + eusr[j]*HARTREE_EV)/data[0]);
-	    }	  
-	    x[m] = eusr[m-1]/(data[0]/HARTREE_EV+eusr[m-1]);
-	  }
-	}
+	m2 = m + 2;
 	nrb = Min(NRTB, h.ntransitions);
 	jb = 0;
 	for (i = 0; i < h.ntransitions; i++) {
 	  n = ReadCERecord(f, &r[jb++], swp, &h);
 	  if (jb == nrb) {
 	    ResetWidMPI();
-#pragma omp parallel default(shared) private(ib, j1, j2, e, cs, j, p, q, data, y)
+#pragma omp parallel default(shared) private(ib, j1, j2, e, cs, j, p, q, data, x, y)
 	    {	    
 	    data = _ce_data;
-	    y = data + 2;
-	    double b, c;
+	    y = data + 4;
+	    x = y + m2;
+	    double a, b, c;
 	    int w = 0;
 	    for (ib = 0; ib < nrb; ib++) {
 	      int skip = SkipWMPI(w++);
@@ -5925,12 +5886,34 @@ int SetCERates(int inv) {
 	      j1 = ion->j[rt[ib].i];
 	      j2 = ion->j[rt[ib].f];
 	      e = ion0.energy[q] - ion0.energy[p];
-	      data[1] = r[ib].bethe;	
+	      data[0] = (e+bte)/bms;
+	      data[1] = r[ib].bethe;
+	      data[2] = e;
+	      data[3] = fh.atom - h.nele;
 	      cs = r[ib].strength;
 	      y[m] = r[ib].born[0];
-	      for (j = 0; j < m; j++) {
-		y[j] = cs[j];
+	      y[m1] = y[m];
+	      if (h.tegrid[0] < 0) {
+		for (j = 0; j < m; j++) {
+		  y[j] = cs[j];
+		  x[j] = eusr[j]*e;
+		}
+	      } else {
+		for (j = 0; j < m; j++) {
+		  y[j] = cs[j];
+		  x[j] = eusr[j];
+		}
 	      }
+	      x[m1] = r[ib].born[1];
+	      if (x[m1] > 0) {
+		if (x[m1] < x[m-1]*2) x[m1] = x[m-1]*2;
+		x[m] = pow(x[m-1],0.25)*pow(x[m1],0.75);
+		b = log(x[m1]/x[m-1]);
+		a = y[m-1] - r[ib].bethe*log(1+x[m-1]/e);
+		c = (y[m1]-a)/b;
+		y[m] = y[m1] + c*log(x[m]/x[m1]);
+	      }
+	      PrepCECrossData(m, data);
 	      CERate(&(rt[ib].dir), &(rt[ib].inv), inv, j1, j2, e, m,
 		     data, rt[ib].i, rt[ib].f);
 	      if (ion0.ace > 0) {
@@ -6054,8 +6037,10 @@ int SetTRRates(int inv) {
 		if (_ce_bethe > 0 &&
 		    (h.multipole == -1 || h.multipole == 0)) {
 		  data = _ce_data;
-		  data[0] = (e*HARTREE_EV + bte)/bms;
+		  data[0] = (e + bte)/bms;
 		  data[1] = 2*gf/e;
+		  data[2] = e;
+		  data[3] = fh.atom - h.nele;
 		  rtx[jb].dir = 0.0;
 		  rtx[jb].inv = 0.0;
 		  rtx[jb].i = r[jb].lower;
@@ -9694,45 +9679,4 @@ void RateCoefficients(char *ofn, int k0, int k1, int nexc, int ncap0,
   
   CloseFile(f, &fh);
   free(rc.rc);
-}
-
-double GauntHummer(double g2, double u) {
-  double c[8];
-  double xg, xu, tm1, tm2, t, gff;
-  int i, j;
-
-  g2 = Min(1e4, g2);
-  g2 = Max(1e-4, g2);
-  u = Min(100, u);
-  u = Max(5e-5, u);
-  
-  g2 = log10(g2);
-  u = log10(u);
-  
-  xg = g2/3.0;
-  tm1 = xg;
-  tm2 = 1.0;
-  for (j = 0; j < 8; j++) {
-    c[j] = _gff_HummerD[j]*0.5 + _gff_HummerD[8+j]*xg; 
-  }
-  for (i = 2; i < 11; i++) {
-    t = 2*xg*tm1 - tm2;
-    for (j = 0; j < 8; j++) {
-      c[j] += _gff_HummerD[8*i+j]*t;
-    }
-    tm2 = tm1;
-    tm1 = t;
-  }
-
-  xu = (2.0*u + 2.5)/5.5;
-  tm2 = 1.0;
-  tm1 = xu;
-  gff = c[0]*0.5 + c[1]*tm1;
-  for (j = 2; j < 8; j++) {
-    t = 2.0*xu*tm1 - tm2;
-    gff += c[j]*t;
-    tm2 = tm1;
-    tm1 = t;
-  }
-  return gff;
 }
