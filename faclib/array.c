@@ -16,6 +16,9 @@
  *   along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <unistd.h>
+#include <sys/resource.h>
+
 #include "array.h"
 #include "mpiutil.h"
 #include "global.h"
@@ -751,6 +754,37 @@ void LimitMultiSize(MULTI *ma, double r) {
   } else {
     ma->maxsize = r;
   }
+}
+
+double PeakRSS() {
+  double s;
+  struct rusage usage;
+  if (getrusage(RUSAGE_SELF, &usage) == 0) {
+    s = usage.ru_maxrss*1e3;
+  } else {
+    s = 0.0;
+  }
+  return s;
+}
+
+double CurrentRSS() {
+  double s;
+  FILE *f;
+  f = fopen("/proc/self/statm", "r");
+  if (f == NULL) {
+    s = 0.0;
+  } else {
+    long size = 0, rss = 0;
+    if (fscanf(f, "%ld %ld", &size, &rss) != 2) {
+      fclose(f);
+      s = 0.0;
+    } else {
+      s = rss;
+      s *= sysconf(_SC_PAGESIZE);
+    }
+  }
+  fclose(f);
+  return s;
 }
 
 double TotalSize() {

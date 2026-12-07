@@ -1297,7 +1297,7 @@ int InteractingShells(INTERACT_DATUM **idatum,
 		      SHELL_STATE **sket, 
 		      CONFIG *ci, CONFIG *cj,
 		      SHELL_STATE *csf_i, SHELL_STATE *csf_j) {
-  int i, j, k, m, pb, pk;
+  int i, j, k, m, pb, pk, nqb, nqk, nr;
   int n, kl, jj, nq, nq_plus, nq_minus, qd;
   SHELL *bra;
   INTERACT_SHELL *s;
@@ -1388,8 +1388,36 @@ int InteractingShells(INTERACT_DATUM **idatum,
       }
       j++;
     } else { /* both bra and ket has the shell */
-      memcpy(bra+m, ci->shells+i, sizeof(SHELL));
-      qd = ci->shells[i].nq - cj->shells[j].nq;
+      nqb = ci->shells[i].nq;
+      nqk = cj->shells[j].nq;
+      if (ci->shells[i].nr == 2 && cj->shells[j].nr < 2) {
+	for (j++; j < cj->n_shells; j++) {	  
+	  k = CompareShell(ci->shells+i, cj->shells+j);
+	  if (k != 0) {
+	    j--;
+	    break;
+	  }
+	  nqk += cj->shells[j].nq;
+	}
+	memcpy(bra+m, ci->shells+i, sizeof(SHELL));
+	nr = 2;
+      } else if (ci->shells[i].nr < 2 && cj->shells[j].nr == 2) {
+	for (i++; i < ci->n_shells; i++) {
+	  k = CompareShell(ci->shells+i, cj->shells+j);
+	  if (k != 0) {
+	    i--;
+	    break;
+	  }
+	  nqb += ci->shells[i].nq;
+	}
+	memcpy(bra+m, cj->shells+j, sizeof(SHELL));
+	bra[m].nq = nqb;
+	nr = 2;
+      } else {
+	memcpy(bra+m, ci->shells+i, sizeof(SHELL));
+	nr = ci->shells[i].nr;
+      }
+      qd = nqb-nqk;
       if (qd > 0) { /* bra has more electrons in the shell */
 	if (nq_plus >= 2) break;
 	UnpackShell(bra+m, &n, &kl, &jj, &nq);
@@ -1400,9 +1428,9 @@ int InteractingShells(INTERACT_DATUM **idatum,
 	s[pb].kappa = bra[m].kappa;
 	s[pb].j = jj;
 	s[pb].kl = kl;
-	s[pb].nr = ci->shells[i].nr;
-	s[pb].nq_bra = nq;
-	s[pb].nq_ket = cj->shells[j].nq;
+	s[pb].nr = nr;
+	s[pb].nq_bra = nqb;
+	s[pb].nq_ket = nqk;
 	pb += 2;
 	if (qd == 2) {
 	  memcpy(s+pb, s, sizeof(INTERACT_SHELL));
@@ -1411,17 +1439,17 @@ int InteractingShells(INTERACT_DATUM **idatum,
 	}
       } else if (qd < 0) { /* ket has more electrons in the shell */
 	if (nq_minus >= 2) break;
-	UnpackShell(&cj->shells[j], &n, &kl, &jj, &nq);
+	UnpackShell(bra+m, &n, &kl, &jj, &nq);
 	nq_minus += -qd;
 	if (nq_minus > 2) break;
 	s[pk].index = m;
 	s[pk].n = n;
-	s[pk].kappa = cj->shells[j].kappa;
+	s[pk].kappa = bra[m].kappa;
 	s[pk].j = jj;
 	s[pk].kl = kl;
-	s[pk].nr = cj->shells[j].nr;
-	s[pk].nq_bra = ci->shells[i].nq;
-	s[pk].nq_ket = cj->shells[j].nq;
+	s[pk].nr = nr;
+	s[pk].nq_bra = nqb;
+	s[pk].nq_ket = nqk;
 	pk += 2;
 	if (qd == -2) {
 	  memcpy(s+pk, s+1, sizeof(INTERACT_SHELL));
@@ -1578,6 +1606,7 @@ int GetInteract(INTERACT_DATUM **idatum,
     csf_i = NULL;
     csf_j = NULL;
   }
+
   if (ci->n_shells <= 0 || cj->n_shells <= 0) return -1;
   if (abs(ci->n_shells+ifb - cj->n_shells) > 2) return -1;
 

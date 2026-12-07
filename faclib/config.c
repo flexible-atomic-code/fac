@@ -106,10 +106,19 @@ static ARRAY **_cfghasha = NULL;
 #define MAXNRN 10
 static int _nrk[MAXNRN+1];
 static int _nrm = 1;
+static int _nrkmx1 = 0;
 
 static int _sfac_addcfg = 1;
 static int _uta_ncsf = 0;
 static int _nr_ncfg = 0;
+
+int EffNRN(int n) {
+  return _nrkmx1>0?Min(n,_nrkmx1):n;
+}
+
+int GetNRKMX() {
+  return _nrkmx1;
+}
 
 int GetSFACAddCfg() {
   return _sfac_addcfg;
@@ -697,14 +706,14 @@ short VNIFromSName(char *sn) {
   double q;
   short vnl = 0;
   ns = ShellsFromStringNR(s0, &q, &s);
-  if (ns == 1) {
+  if (ns > 0) {
     if (q > 1) {
       vnl = s[0].n*100 + s[0].kappa/2;
     }
     free(s);    
     if (vnl <= 0 && s1) {
       ns = ShellsFromStringNR(s1, &q, &s);
-      if (ns == 1) {
+      if (ns > 0) {
 	vnl = s[0].n*100 + s[0].kappa/2;
 	free(s);
       } else {
@@ -2028,6 +2037,10 @@ int GetSingleShell(CONFIG *cfg) {
   return -1;
 }
 
+void PrintShell(char *pref, SHELL *s) {
+  printf("%s n=%d k=%d nr=%d q=%d\n", pref, s->n, s->kappa, s->nr, s->nq);
+}
+
 /* 
 ** FUNCTION:    PackShell, UnpackShell
 ** PURPOSE:     pack and unpack the fields of SHELL.
@@ -2780,7 +2793,7 @@ int AddConfigToList(int k, CONFIG *cfg) {
   ARRAY *clist;  
   int n0, kl0, j0, nq0, nq1, np, klp, jp;
   int nqp, ka, m, i, n, kl, p, j, nq, dp, nsp;
-  int dq, dq1;
+  int dq, dq1, wn;
   
   if (k < 0 || k >= n_groups) return -1;
   cfg->parity = 0;
@@ -2919,7 +2932,8 @@ int AddConfigToList(int k, CONFIG *cfg) {
       if (kl >= 0) {
 	dq = ShellDegeneracy(2*(kl+1), nq);
       } else {
-	dq = ShellDegeneracy(2*n*n, nq);
+	wn = EffNRN(n);
+	dq = ShellDegeneracy(2*wn*wn, nq);
       }
       cfg->sweight *= dq;
     }
@@ -3938,6 +3952,11 @@ void SetOptionConfig(char *s, char *sp, int ip, double dp) {
   }
   if (0 == strcmp(s, "config:nrm")) {
     _nrm = ip;
+    return;
+  }
+  if (0 == strcmp(s, "config:nrkmx")) {
+    //nrkmx1 = nrkmx+1
+    _nrkmx1 = ip+1;
     return;
   }
   if (0 == strcmp(s, "config:sfac_addcfg")) {

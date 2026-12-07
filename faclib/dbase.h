@@ -776,7 +776,8 @@ int FindLevelBlock(int n0, EN_RECORD *r0, EN_RECORD **r1,
 		   int nele, char *ifn, int *nbs);
 int MatchLevelsPJ(int n0, EN_RECORD *r0, int n1, EN_RECORD *r1);
 int JoinDBase(char *pref, int nk, int *ks, int ic);
-void CombineDBase(char *pref, int k0, int k1, int kic, int nexc, int ic);
+void CombineDBase(char *ipr, char *opr,
+		  int k0, int k1, int kic, int nexc, int ic);
 int GroupLevels(EN_RECORD *rs, int nr, double ei, double des,
 		int minlev, LEVGRP *rg);
 void CollapseDBase(char *ipr, char *opr, int k0, int k1,
@@ -814,5 +815,6 @@ int LoadSFU(char *ipr, int ke, double **efu);
 int LoadTransMod(char *fn, int z, TRANSMOD *sd);
 int FindNRShells(int nele, EN_RECORD *r, int nm, short *nqc, short *nqs);
 int LoadGroupMod(char *fn, int z, GROUPMOD *d);
+void IonizedMatch(char *fn0, char *fn1, int ib, int nbm);
 #endif
 

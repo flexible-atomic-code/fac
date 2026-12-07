@@ -375,5 +375,8 @@ int OrderConfigShells(CONFIG *cfg);
 int OrderConfigShellsNR(CONFIG *cfg);
 void ConfigUTA(CONFIG_GROUP *g, int u);
 void ConfigNonRel(CONFIG_GROUP *g);
+void PrintShell(char *pref, SHELL *s);
+int EffNRN(int n);
+int GetNRKMX();
 
 #endif

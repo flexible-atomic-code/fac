@@ -259,4 +259,7 @@ double TotalArraySize(void);
 void InitMatrix(MATRIX *m, int n);
 void FreeMatrix(MATRIX *m);
 void MatMulV(MATRIX *m, double *v, double *r);
+double PeakRSS();
+double CurrentRSS();
+
 #endif

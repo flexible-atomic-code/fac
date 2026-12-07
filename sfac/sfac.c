@@ -1788,17 +1788,17 @@ static int PRecOccupation(int argc, char *argv[], int argt[],
   if (argt[0] != STRING) return -1;
 
   nlow = SelectLevels(&low, argv[1], argt[1], variables);
-  if (nlow <= 0) return -1;
   nup = SelectLevels(&up, argv[2], argt[2], variables);
-  if (nup <= 0) {
-    free(low);
-    return -1;
+
+  if (nlow > 0 && nup > 0) {
+    SaveRecOccupation(nlow, low, nup, up, argv[0]);
   }
-
-  SaveRecOccupation(nlow, low, nup, up, argv[0]);
-
-  free(low);
-  free(up);
+  if (nlow > 0) {
+    free(low);
+  }
+  if (nup > 0) {
+    free(up);
+  }
 
   return 0;
 }
@@ -4686,18 +4686,22 @@ static int PJoinDBase(int argc, char *argv[], int argt[],
 
 static int PCombineDBase(int argc, char *argv[], int argt[], 
 			 ARRAY *variables) {
-  if (argc != 6) return -1;
+  if (argc < 6 || argc > 7) return -1;
   if (argt[0] != STRING) return -1;
   
   int k0, k1, kic, n, ic;
-
-  k0 = atoi(argv[1]);
-  k1 = atoi(argv[2]);
-  kic = atoi(argv[3]);
-  n = atoi(argv[4]);
-  ic = atoi(argv[5]);
   
-  CombineDBase(argv[0], k0, k1, kic, n, ic);
+  k0 = atoi(argv[argc-5]);
+  k1 = atoi(argv[argc-4]);
+  kic = atoi(argv[argc-3]);
+  n = atoi(argv[argc-2]);
+  ic = atoi(argv[argc-1]);
+
+  if (argc > 6) {
+    CombineDBase(argv[0], argv[1], k0, k1, kic, n, ic);
+  } else {
+    CombineDBase(argv[0], NULL, k0, k1, kic, n, ic);
+  }
   
   return 0;
 }
@@ -5662,6 +5666,15 @@ static int PPrepAIUTA(int argc, char *argv[], int argt[],
   return 0;
 }
 
+static int PIonizedMatch(int argc, char *argv[], int argt[],
+			 ARRAY *variables) {
+  if (argc != 4) return -1;
+  int ib = atoi(argv[2]);
+  int nbm = atoi(argv[3]);
+  IonizedMatch(argv[0], argv[1], ib, nbm);
+  return 0;
+}
+
 static METHOD methods[] = {
   {"GeneralizedMoment", PGeneralizedMoment, METH_VARARGS},
   {"SlaterCoeff", PSlaterCoeff, METH_VARARGS},
@@ -5892,6 +5905,7 @@ static METHOD methods[] = {
   {"LoadSCPot", PLoadSCPot, METH_VARARGS},
   {"SetSlaterScale", PSetSlaterScale, METH_VARARGS},
   {"FillClosedShell", PFillClosedShell, METH_VARARGS},
+  {"IonizedMatch", PIonizedMatch, METH_VARARGS},
   {"DiracCoulomb", PDiracCoulomb, METH_VARARGS},
   {"GetGroundProp", PGetGroundProp, METH_VARARGS},
   {"PrepCEUTA", PPrepCEUTA, METH_VARARGS},

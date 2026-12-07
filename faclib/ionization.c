@@ -940,9 +940,10 @@ int IonizeStrengthUTA0(double *qku, double *qkc, double *te,
       w0 = 2*(idatum->s[1].kappa+1.0);
     } else {
       i0 = 0;
-      i1 = 2*idatum->s[1].n-2;
+      w0 = EffNRN(idatum->s[1].n);
+      i1 = 2*w0-2;
       u0 = -1;
-      w0 = 2*idatum->s[1].n*idatum->s[1].n;
+      w0 = 2*w0*w0;
     }
   } else {
     i0 = idatum->s[1].kappa;

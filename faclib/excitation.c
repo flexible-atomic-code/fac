@@ -2097,9 +2097,10 @@ int CollisionStrengthUTA0(double *qkc, double *e, double *bethe0,
       w0 = 2*(s[0].kappa+1.0);
     } else {
       i0 = 0;
-      i1 = 2*s[0].n-2;
+      w0 = EffNRN(s[0].n);
+      i1 = 2*w0-2;
       u0 = -1;
-      w0 = 2*s[0].n*s[0].n;
+      w0 = 2*w0*w0;
     }
   } else {
     i0 = s[0].kappa;
@@ -2115,9 +2116,10 @@ int CollisionStrengthUTA0(double *qkc, double *e, double *bethe0,
       w1 = 2*(s[1].kappa+1.0);
     } else {
       t0 = 0;
-      t1 = 2*s[1].n-2;
+      w1 = EffNRN(s[1].n);
+      t1 = 2*w1-2;
       u1 = -1;
-      w1 = 2*s[1].n*s[1].n;
+      w1 = 2*w1*w1;
     }
   } else {
     t0 = s[1].kappa;

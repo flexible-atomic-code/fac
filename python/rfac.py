@@ -30,6 +30,20 @@ from pfac import util
 import os, datetime
 from multiprocessing import Pool, cpu_count
 
+def irs(a):
+    a = a.split(',')
+    r = []
+    for b in a:
+        b = b.split('-')
+        if len(b) == 1:
+            r.append(int(b[0]))
+        else:
+            i0 = int(b[0])
+            i1 = int(b[1])
+            for i in range(i0, i1+1):
+                r.append(i)
+    return r
+
 def e2v(e, m=0):
     if (m == 0):
         k = e/const.Hartree_eV;
@@ -1000,6 +1014,38 @@ def read_ci(filename):
 
     return header, tuple(blocks)
 
+def read_ri(df):
+    r = {}
+    with open(df, 'r') as f:
+        for x in f:
+            x = x.split()
+            if len(x) < 3:
+                continue
+            if x[0] == 'zbar':
+                r['nt'] = float(x[2])
+                r['zb'] = float(x[3])
+            elif x[0] == '0':
+                r['ni'] = array([float(a) for a in x[1:]])
+            else:
+                n = int(x[1])
+                if n == 0:
+                    r['t'+x[0]] = array([float(a) for a in x[2:]])
+                    r['n'+x[0]] = []
+                    r['nx'] = []
+                else:
+                    r['nx'].append(int(x[1]))
+                    r['n'+x[0]].append(array([float(a) for a in x[2:]]))
+    r['nci'] = array(r['nci'])
+    r['n3r'] = array(r['n3r'])
+    r['nai'] = array(r['nai'])
+    r['nrr'] = array(r['nrr'])
+    r['ndc'] = array(r['ndc'])
+    r['nion'] = array(r['nion'])
+    r['nrec'] = array(r['nrec'])
+    r['nrion'] = array(r['nrion'])
+    r['nrrec'] = array(r['nrrec'])
+    r['nx'] = array(r['nx'])
+    return r
 
 def read_rr(filename):
     with open(filename, 'r') as f:

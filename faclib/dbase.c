@@ -774,8 +774,11 @@ void PrintWallTime(char *s, int m) {
       if (nlock > mnlock) mnlock = nlock;
     }
   }
-  printf("WallTime%d: %11.5E %15.9E %9.3E/%9.3E %9.3E/%9.3E %8lld %8lld ... %s\n",
-	 m, t, TotalSize(), ttskip, mtskip, ttlock, mtlock, tnlock, mnlock, s);
+  double ts = TotalSize();
+  double prss = PeakRSS();
+  double crss = CurrentRSS();
+  printf("WallTime%d: %10.4E %9.3E/%9.3E/%9.3E %9.3E/%9.3E %9.3E/%9.3E %8lld %8lld ... %s\n",
+	 m, t, ts, crss, prss, ttskip, mtskip, ttlock, mtlock, tnlock, mnlock, s);
   fflush(stdout);
 }
 
@@ -2094,17 +2097,17 @@ int WriteCERecord(TFILE *f, CE_RECORD *r) {
   WSF0(r->upper);
   WSF0(r->nsub);
   if (isnan(r->bethe) || isinf(r->bethe)) {
-    MPrintf(-1, "WriteCERecord invalid bethe: %d %d %g\n",
-	    r->lower, r->upper, r->bethe);
+    MPrintf(-1, "WriteCERecord invalid bethe: %d %d %g %g %g\n",
+	    r->lower, r->upper, r->bethe, r->born[0], r->born[1]);
   }
   WSF0(r->bethe);
   if (isnan(r->born[0]) || isinf(r->born[0])) {
-    MPrintf(-1, "WriteCERecord invalid born0: %d %d %g\n",
-	    r->lower, r->upper, r->born[0]);
+    MPrintf(-1, "WriteCERecord invalid born0: %d %d %g %g %g\n",
+	    r->lower, r->upper, r->bethe, r->born[0], r->born[1]);
   }
   if (isnan(r->born[1]) || isinf(r->born[1])) {
-    MPrintf(-1, "WriteCERecord invalid born1: %d %d %g\n",
-	    r->lower, r->upper, r->born[1]);
+    MPrintf(-1, "WriteCERecord invalid born1: %d %d %g %g %g\n",
+	    r->lower, r->upper, r->bethe, r->born[0], r->born[1]);
   }    
   WSF1(r->born, sizeof(float), 2);
 
@@ -8501,7 +8504,8 @@ int JoinDBase(char *pref, int nk, int *ks, int ic) {
   return 0;
 }
 
-void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
+void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
+		  int nexc0, int ic) {
   int k, i, j, t, n, nb, nlevs, clevs, ni0, ni1, vn, vni, vn0, z;
   char ifn[1024], ofn[1024], buf[1024];
   char a[8], nc0[10*LNCOMPLEX], sn0[10*LSNAME], nm0[10*LNAME];
@@ -8574,7 +8578,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   ei = malloc(sizeof(double)*nk);
   nplevs = malloc(sizeof(int)*nk);
   FILE *frp0, *frp1;
-  sprintf(ofn, "%s%02d%02db.rp", pref, k0j, k1);
+  sprintf(ofn, "%s%02d%02db.rp", opr, k0j, k1);
   frp1 = fopen(ofn, "w");
   mbk = 10;
   sbk = mbk*(mbk+1);
@@ -8587,7 +8591,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   }
   if (frp1 != NULL) {
     for (k = k1; k >= k0; k--) {
-      sprintf(ifn, "%s%02db.rp", pref, k);
+      sprintf(ifn, "%s%02db.rp", ipr, k);
       frp0 = fopen(ifn, "r");      
       if (frp0 != NULL) {
 	while(NULL != fgets(buf, 1024, frp0)) {
@@ -8607,11 +8611,11 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
     }
     fclose(frp1);
   }
-  sprintf(ofn, "%s%02d%02db.uf", pref, k0j, k1);
+  sprintf(ofn, "%s%02d%02db.uf", opr, k0j, k1);
   frp1 = fopen(ofn, "w");
   if (frp1 != NULL) {
     for (k = k1; k >= k0; k--) {
-      sprintf(ifn, "%s%02db.uf", pref, k);
+      sprintf(ifn, "%s%02db.uf", ipr, k);
       frp0 = fopen(ifn, "r");
       if (frp0 != NULL) {
 	while(NULL != fgets(buf, 1024, frp0)) {
@@ -8626,7 +8630,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   nth = 0;
   z = 0;
   for (k = k1; k >= k0; k--) {
-    sprintf(ifn, "%s%02db.en", pref, k);
+    sprintf(ifn, "%s%02db.en", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 == NULL) continue;
     if (z == 0) {
@@ -8646,7 +8650,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   }
   iuta0 = iuta;
   for (i = 0; i < 7; i++) {
-    sprintf(ofn, "%s%02d%02db.%s", pref, k0j, k1, ext[i]);
+    sprintf(ofn, "%s%02d%02db.%s", opr, k0j, k1, ext[i]);
     fh1[i].atom = z;
     strcpy(fh1[i].symbol, a);
     fh1[i].type = types[i];
@@ -8670,7 +8674,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   }
   for (k = k1; k >= k0; k--) {
     wt0 = WallTime();
-    sprintf(ifn, "%s%02db.en", pref, k);
+    sprintf(ifn, "%s%02db.en", ipr, k);
     printf("check levels: %d %d %s ...", z, k, ifn);
     fflush(stdout);
     f0 = OpenFileRO(ifn, &fh, &swp);
@@ -8716,7 +8720,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
     nplevs[k-k0] = nlevs;
     FCLOSE(f0);
     for (i = 0; i < nlevs; i++) im[i] = 0;
-    sprintf(ifn, "%s%02db.rr", pref, k);
+    sprintf(ifn, "%s%02db.rr", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_RR) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -8732,7 +8736,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
       }
     }
     if (f0) FCLOSE(f0);
-    sprintf(ifn, "%s%02db.ai", pref, k);
+    sprintf(ifn, "%s%02db.ai", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_AI) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -8757,7 +8761,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
     else de[k-k0] -= tde;
   }
   for (k = k1; k >= k0; k--) {
-    sprintf(ifn, "%s%02db.rc", pref, k);
+    sprintf(ifn, "%s%02db.rc", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 == NULL) {
       printf("cannot open file %s\n", ifn);
@@ -8783,7 +8787,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
     }
     
     wt0 = WallTime();
-    sprintf(ifn, "%s%02db.en", pref, k);
+    sprintf(ifn, "%s%02db.en", ipr, k);
     printf("rebuild level indices %d %d %s %d %d ...",
 	   z, k, ifn, nexc, ncap);
     fflush(stdout);
@@ -8851,7 +8855,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
 	    n = ReadENRecord(f0, &ri0[i], swp);
 	    if (n == 0) break;
 	  }
-	  sprintf(ifn, "%s%02db.en", pref, k-1);
+	  sprintf(ifn, "%s%02db.en", ipr, k-1);
 	  nim = FindLevelBlock(ni0, ri0, &ri1, k-1, ifn, &nbs);
 	  if (nim != ni0) {
 	    printf("\nionized mismatch: %d %d %d %d %d ... ",
@@ -8928,7 +8932,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   rrq = malloc(sbk*clevs);
   for (i = 0; i < sbk*clevs; i++) rrq[i] = 0;
   for (k = k1; k >= k0; k--) {
-    sprintf(ifn, "%s%02db.en", pref, k);
+    sprintf(ifn, "%s%02db.en", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 == NULL) {
       continue;
@@ -9083,7 +9087,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
   }
   CloseFile(f1[0], &fh1[0]);
   wt0 = WallTime();
-  sprintf(ifn, "%s%02d%02db.en", pref, k0j, k1);
+  sprintf(ifn, "%s%02d%02db.en", opr, k0j, k1);
   printf("build EN mem: %d %d %s ...", k0, k1, ifn);
   fflush(stdout);
   MemENTableWC(ifn, k0, ifk, nc);
@@ -9099,9 +9103,9 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
     fflush(stdout);
     im = ima[k-k0];
     iuta = muta[k-k0];
-    sprintf(ifn, "%s%02db.en", pref, k);
+    sprintf(ifn, "%s%02db.en", ipr, k);
     MemENTable(ifn);
-    sprintf(ifn, "%s%02db.tr", pref, k);
+    sprintf(ifn, "%s%02db.tr", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     nt1 = 0;
     nt2 = 0;
@@ -9164,7 +9168,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
       FCLOSE(f0);
     }
 
-    sprintf(ifn, "%s%02db.ce", pref, k);
+    sprintf(ifn, "%s%02db.ce", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_CE) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9196,7 +9200,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
       FCLOSE(f0);
     }
     
-    sprintf(ifn, "%s%02db.rr", pref, k);
+    sprintf(ifn, "%s%02db.rr", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_RR) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9263,7 +9267,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
     }
     
     // add type 10 pi trans
-    sprintf(ifn, "%s%02db.uen", pref, k);
+    sprintf(ifn, "%s%02db.uen", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     int *ium = NULL;
     int *uim = NULL;
@@ -9312,7 +9316,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
 	  uim[ium[ibk]] = ibk;
 	}
       }
-      sprintf(ifn, "%s%02db.urr", pref, k);
+      sprintf(ifn, "%s%02db.urr", ipr, k);
       f0 = OpenFileRO(ifn, &fh, &swp);
       RR_RECORD *r3u = NULL;
       if (f0) {
@@ -9406,7 +9410,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
       }
     }
     
-    sprintf(ifn, "%s%02db.ci", pref, k);
+    sprintf(ifn, "%s%02db.ci", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_CI) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9441,7 +9445,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
       FCLOSE(f0);
     }
 
-    sprintf(ifn, "%s%02db.ai", pref, k);
+    sprintf(ifn, "%s%02db.ai", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_AI) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9489,7 +9493,7 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
 	if (dd > 0) eai[k-k0][ia] /= dd;
       }
     }
-    sprintf(ifn, "%s%02db.rc", pref, k);
+    sprintf(ifn, "%s%02db.rc", ipr, k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_RC) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9612,8 +9616,8 @@ void CombineDBase(char *pref, int k0i, int k1, int kic, int nexc0, int ic) {
       }
       if (k) {
 	wt0 = WallTime();	
-	sprintf(ifn, "%s%02d%02db.%s", pref, k0j, k1, ext[i]);
-	sprintf(ofn, "%s%02d%02da.%s", pref, k0j, k1, ext[i]);
+	sprintf(ifn, "%s%02d%02db.%s", opr, k0j, k1, ext[i]);
+	sprintf(ofn, "%s%02d%02da.%s", opr, k0j, k1, ext[i]);
 	printf("print table: %s %s ...", ifn, ofn);
 	fflush(stdout);
 	PrintTable(ifn, ofn, 1);
@@ -10041,10 +10045,10 @@ int LoadTransMod(char *fn, int z0, TRANSMOD *sd) {
 }
 
 		  
-void CollapseDBase(char *ipr, char *opr, int k0, int k1,
+void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 		   double des00, double des01,
 		   int minlevs0, int maxlevs0, int ic) {
-  char ifn[1024], ofn[1024], buf[1024];
+  char ifn[1024], ofn[1024], opr[1024], buf[1024];
   F_HEADER fh, fh1[7];
   EN_HEADER h0;
   EN_RECORD r0;
@@ -10077,6 +10081,11 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
   double wt0, wt1, tt0, tt1;
   int nbk, kbk, n2, nm2;
 
+  if (opr0 == NULL || strlen(opr0) == 0) {
+    strncpy(opr, ipr, 1023);
+  } else {
+    strncpy(opr, opr0, 1023);
+  }
   sprintf(ifn, "%sb.en", ipr);
   wt0 = WallTime();
   tt0 = wt0;
@@ -10196,8 +10205,8 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
 	ra[k][0].j = -1;
       }
     }
-    if (k > 0 && klev[k-1] > 0) {
-      ei = ra[k-1][0].energy;
+    if (k > 0) {
+      ei = ra[k][0].energy + GetGroundIP(z, k, -11);
     } else {
       ei = ra[k][klev[k]-1].energy+des1;
     }
@@ -10703,7 +10712,7 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
 		rt[j]->bethe += r2.bethe;
 		e = rt[j]->born[1]*HARTREE_EV;
 		cs = InterpolateCECross(e, &r2, &h2, data, &cx, &ratio, 1);
-		rt[j]->born[0] += cs;		
+		rt[j]->born[0] += cs;
 	      }
 	    }
 	    free(r2.strength);
@@ -10729,7 +10738,9 @@ void CollapseDBase(char *ipr, char *opr, int k0, int k1,
 	    if (rt[i]->born[1] > 0) {
 	      if (rt[i]->bethe > 0) {
 		e = rt[i]->born[1];
-		te = ra[k][rt[i]->upper].energy-ra[k][rt[i]->lower].energy;
+		ilo = i%ngrp[k];
+		iup = i/ngrp[k];
+		te = rg[k][iup].r.energy - rg[k][ilo].r.energy;
 		rt[i]->born[0] -= rt[i]->bethe*log(1+e/te);
 	      }
 	    } else {
@@ -11385,6 +11396,63 @@ double TwoPhotonRate(double z, int t) {
   }
 
   return a;
+}
+
+void IonizedMatch(char *fn0, char *fn1, int ib, int nbm) {
+  F_HEADER fh;
+  EN_HEADER h0;
+  EN_RECORD *ri0, *ri1;
+  int nlev, nb, i, n, swp, ni0, nim, nbs, fb;
+  TFILE *f0;
+
+  f0 = OpenFileRO(fn0, &fh, &swp);
+  if (f0 == NULL) {
+    printf("cannot open file %s\n", fn0);
+    return;
+  }
+  if (fh.type != DB_EN) {
+    printf("%s is not of type DB_EN\n", fn0);
+    return;
+  }
+
+  nlev = 0;
+  fb = 0;
+  nbs = 0;
+  for (nb = 0; nb < fh.nblocks; nb++) {
+    n = ReadENHeader(f0, &h0, swp);
+    if (n == 0) break;
+    nlev += h0.nlevels;
+    if (fb == 0 && ib < 0 && nb == -ib-1) {
+      fb = 1;
+    }
+    if (fb == 0 && ib >= 0 && nlev-h0.nlevels <= ib && nlev > ib) {
+      fb = 1;
+    }
+    if (fb == 0) {
+      FSEEK(f0, h0.length, SEEK_CUR);
+      continue;
+    }
+    ni0 = h0.nlevels;
+    ri0 = malloc(sizeof(EN_RECORD)*ni0);
+    for (i = 0; i < h0.nlevels; i++) {
+      n = ReadENRecord(f0, &ri0[i], swp);
+      if (n == 0) break;
+    }
+    nim = FindLevelBlock(ni0, ri0, &ri1, h0.nele, fn1, &nbs);
+    printf("ionized match0: %d %d %d %d\n", h0.nele, nb, ri0[0].ilev, ni0);
+    if (nim > 0) {
+      printf("ionized match1: %d %d %d %d\n", h0.nele, nbs, ri1[0].ilev, nim);
+    } else {
+      printf("ionized mismatch: %d\n", nim);
+    }
+    free(ri0);
+    if (ri1) free(ri1);
+    fb++;
+    if (nbm > 0 && fb >= nbm) {
+      break;
+    }
+  }
+  FCLOSE(f0);
 }
 
 void ClearIdxMap(void) {
