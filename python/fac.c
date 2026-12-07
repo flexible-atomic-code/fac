@@ -3549,7 +3549,9 @@ static PyObject *PRecOccupation(PyObject *self, PyObject *args) {
   }
   nlow = SelectLevels(p, &low);
   nup = SelectLevels(q, &up);
-  SaveRecOccupation(nlow, low, nup, up, s);
+  if (nlow > 0 && nup > 0) {
+    SaveRecOccupation(nlow, low, nup, up, s);
+  }
   if (nlow > 0) free(low);
   if (nup > 0) free(up);
 
@@ -5902,16 +5904,28 @@ static PyObject *PJoinDBase(PyObject *self, PyObject *args) {
 
 static PyObject *PCombineDBase(PyObject *self, PyObject *args) {
   int k0, k1, kic, n, c;
-  char *s;
+  char *s, *s1;
   
   if (sfac_file) {
     SFACStatement("CombineDBase", args, NULL);
     Py_INCREF(Py_None);
     return Py_None;
   }
-  if (!PyArg_ParseTuple(args, "siiiii", &s, &k0, &k1, &kic, &n, &c))
-    return NULL;
-  CombineDBase(s, k0, k1, kic, n, c);
+
+  int na = PyTuple_Size(args);
+  if (na < 6 || na > 7) return NULL;
+  s1 = NULL;
+  if (na == 6) {
+    if (!PyArg_ParseTuple(args, "siiiii",
+			  &s, &k0, &k1, &kic, &n, &c, &s1))
+      return NULL;
+  } else {
+    if (!PyArg_ParseTuple(args, "ssiiiii",
+			  &s, &s1, &k0, &k1, &kic, &n, &c, &s1))
+      return NULL;
+  }
+  
+  CombineDBase(s, s1, k0, k1, kic, n, c);
   
   Py_INCREF(Py_None);
   return Py_None;
@@ -6874,6 +6888,34 @@ static PyObject *PShellDegeneracy(PyObject *self, PyObject *args) {
   return Py_BuildValue("i", ShellDegeneracy(g, q));
 }
 
+static PyObject *PIonizedMatch(PyObject *self, PyObject *args) {
+  int ib, nbm;
+  char *fn0, *fn1;
+
+  if (sfac_file) {
+    SFACStatement("IonizedMatch", args, NULL);
+    Py_INCREF(Py_None);
+    return Py_None;
+  }
+  
+  if (!PyArg_ParseTuple(args, "ssii", &fn0, &fn1, &ib, &nbm)) return NULL;
+
+  IonizedMatch(fn0, fn1, ib, nbm);
+  
+  Py_INCREF(Py_None);
+  return Py_None;
+}
+
+static PyObject *PVNIFromSName(PyObject *self, PyObject *args) {
+  char *sn;
+
+  if (!PyArg_ParseTuple(args, "s", &sn)) return NULL;
+
+  int vni = VNIFromSName(sn);
+
+  return Py_BuildValue("i", vni);
+}
+
 static struct PyMethodDef fac_methods[] = {
   {"GeneralizedMoment", PGeneralizedMoment, METH_VARARGS},
   {"SlaterCoeff", PSlaterCoeff, METH_VARARGS},
@@ -7133,8 +7175,10 @@ static struct PyMethodDef fac_methods[] = {
   {"XCPotential", PXCPotential, METH_VARARGS},
   {"FillClosedShell", PFillClosedShell, METH_VARARGS},
   {"RemoveClosedShell", PRemoveClosedShell, METH_VARARGS},
+  {"IonizedMatch", PIonizedMatch, METH_VARARGS},
   {"GetGroundProp", PGetGroundProp, METH_VARARGS},
   {"ShellDegeneracy", PShellDegeneracy, METH_VARARGS},
+  {"VNIFromSName", PVNIFromSName, METH_VARARGS},
   {"PrepCEUTA", PPrepCEUTA, METH_VARARGS},
   {"PrepCIUTA", PPrepCIUTA, METH_VARARGS},
   {"PrepRRUTA", PPrepRRUTA, METH_VARARGS},

@@ -79,6 +79,7 @@ typedef struct _ION_ {
   short *sw;
   short *ibase;
   short *nk;
+  short *izp;
   double *energy;
   ARRAY *ce_rates;
   ARRAY *tr_rates;
@@ -194,6 +195,7 @@ int PlotSpec(char *ifn, char *ofn, int nele, int type,
 int DRBranch(void);
 int DRStrength(char *fn, int nele, int mode, int ilev0);
 int DumpRates(char *fn, int k, int m, int imax, int a);
+void PrintIB(FILE *f, int i);
 int ModifyRates(char *fn);
 int SetInnerAuger(int i);
 int SetExtrapolate(int e);

@@ -6857,9 +6857,10 @@ double ConfigEnergyVariance(int ns, SHELL *bra, int ia, int ib, int m2) {
 	w0 = 2*(bra[i].kappa+1.0);
       } else {
 	i0 = 0;
-	i1 = 2*bra[i].n-2;
+	w0 = EffNRN(bra[i].n);
+	i1 = 2*w0-2;
 	u0 = -1;
-	w0 = 2*bra[i].n*bra[i].n;
+	w0 = 2*w0*w0;
       }
     } else {
       i0 = bra[i].kappa;

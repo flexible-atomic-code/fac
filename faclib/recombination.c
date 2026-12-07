@@ -1405,9 +1405,10 @@ int BoundFreeOSUTA0(int m0, int kgf, int kgb, int kcf, int kcb,
       w0 = 2*(idatum->s[1].kappa+1.0);
     } else {
       i0 = 0;
-      i1 = 2*idatum->s[1].n-2;
+      w0 = EffNRN(idatum->s[1].n);
+      i1 = 2*w0-2;
       u0 = -1;
-      w0 = 2*idatum->s[1].n*idatum->s[1].n;
+      w0 = 2*w0*w0;
     }
     for (ie = 0; ie < n_egrid; ie++) {
       rq[ie] = 0.0;
@@ -2084,9 +2085,10 @@ int AutoionizeRateUTA0(double *rate, double *e,
       w0 = 2*(si[2].kappa+1.0);
     } else {
       i0 = 0;
-      i1 = 2*si[2].n-2;
+      w0 = EffNRN(si[2].n);
+      i1 = 2*w0-2;
       u0 = -1;
-      w0 = 2*si[2].n*si[2].n;
+      w0 = 2*w0*w0;
     }
   } else {
     i0 = si[2].kappa;
@@ -2102,9 +2104,10 @@ int AutoionizeRateUTA0(double *rate, double *e,
       w1 = 2*(si[3].kappa+1.0);
     } else {
       t0 = 0;
-      t1 = 2*si[3].n-2;
+      w1 = EffNRN(si[3].n);
+      t1 = 2*w1-2;
       u1 = -1;
-      w1 = 2*si[3].n*si[3].n;
+      w1 = 2*w1*w1;
     }
   } else {
     t0 = si[3].kappa;
@@ -2120,9 +2123,10 @@ int AutoionizeRateUTA0(double *rate, double *e,
       wb = 2*(si[1].kappa+1.0);
     } else {
       v0 = 0;
-      v1 = 2*si[1].n-2;
+      wb = EffNRN(si[1].n);
+      v1 = 2*wb-2;
       z1 = -1;
-      wb = 2*si[1].n*si[1].n;
+      wb = 2*wb*wb;
     }
   } else {
     v0 = si[1].kappa;

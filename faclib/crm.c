@@ -41,6 +41,8 @@ static int n_single_blocks = 64;
 static int _sbnmax1 = 0;
 static int _sbnmax2 = 0;
 static int _new_level_blocks = -1;
+static int _min_levels_per_block = -1;
+static int _max_blocks = 5000;
 
 static int rec_cascade = 0;
 static double cas_accuracy = EPS4;
@@ -125,6 +127,13 @@ static double _mfd4[10] = {0.75575757,  0.96542404,  1.22862064,
 			   0.03221276,  0.01401347,  0.24654512,
 			   0.95572507,  0.1262922
 };
+
+static int _vnmx = 0;
+static double **_tci = NULL;
+static double **_t3r = NULL;
+static double **_tai = NULL;
+static double **_trr = NULL;
+static double **_tdc = NULL;
 
 #pragma omp threadprivate(_ce_data, _rr_data)
 
@@ -213,6 +222,7 @@ int InitCRM1(void) {
   _interpsp.r = NULL;
   _interpsp.xd = NULL;
   _interpsp.xt = NULL;
+
   return 0;
 }
 
@@ -572,11 +582,15 @@ void ExtrapolateEN(int iion, ION *ion) {
       nlev += nr*k;
     }
   }
+  
+  if (nlev == ion->nlevels) return;
+  
   ion->iblock = (LBLOCK **) realloc(ion->iblock, sizeof(LBLOCK *)*nlev);
   ion->ilev = (int *) realloc(ion->ilev, sizeof(int)*nlev);
   ion->j = (int *) realloc(ion->j, sizeof(int)*nlev);
   ion->vnl = (short *) realloc(ion->vnl, sizeof(short)*nlev);
   ion->nk = (short *) realloc(ion->nk, sizeof(short)*nlev);
+  ion->izp = (short *) realloc(ion->izp, sizeof(short)*nlev);
   ion->vni = (short *) realloc(ion->vni, sizeof(short)*nlev);
   ion->ibase = (short *) realloc(ion->ibase, sizeof(short)*nlev);
   ion->sw = (short *) realloc(ion->sw, sizeof(short)*nlev);
@@ -629,6 +643,7 @@ void ExtrapolateEN(int iion, ION *ion) {
 	  ion->j[p] = ion->j[k];
 	  ion->vnl[p] = n*100 + ion->vnl[k]%100;
 	  ion->nk[p] = ion->nk[k];
+	  ion->izp[p] = 0;
 	  ion->ibase[p] = ion->ibase[k];
 	  e0 = ion->energy[ion->ibase[p]];
 	  delta = ion->energy[k] - e0 - a;
@@ -954,7 +969,12 @@ int SingleLevelBlock(int i, int nb, int nmx, int qmx) {
   return 0;
 }
 
-int NewLevelBlock(int i, int nb, NCOMPLEX *nc1, NCOMPLEX *nc0) {
+void SetZeroPopComplex(ION *ion, int p, NCOMPLEX *nc) {
+  ion->izp[p] = 0;
+}
+
+int NewLevelBlock(int i, int q, int nb, NCOMPLEX *nc1, NCOMPLEX *nc0) {
+  if (i > 0 && q < _min_levels_per_block) return 0;
   if (_new_level_blocks < 0) return CompareNComplex(nc1, nc0);
   if (nb >= _new_level_blocks) return i == 0;
   return CompareNComplex(nc1, nc0);
@@ -979,6 +999,22 @@ int SetBlocks(double ni, char *ifn) {
   int swp, sfh;
   int s3nk[10000];
 
+  if (_tci != NULL) {
+    for (i = 0; i <= _vnmx; i++) {
+      free(_tci[i]);
+      free(_t3r[i]);
+      free(_trr[i]);
+      free(_tai[i]);
+      free(_tdc[i]);
+    }
+    free(_tci);
+    free(_t3r);
+    free(_trr);
+    free(_tai);
+    free(_tdc);
+  }
+  
+  _vnmx = 0;
   for (i = 0; i < 10000; i++) s3nk[i] = 0;
   ion0.n = ni;
   ion0.n0 = ni;
@@ -1018,7 +1054,28 @@ int SetBlocks(double ni, char *ifn) {
       ion0.dbfiles[i] = NULL;
     }
   }
-  
+
+  if (_min_levels_per_block < 0 && _max_blocks > 0) {
+    nlevels = 0;
+    for (k = 0; k < ions->dim; k++) {
+      ion = (ION *) ArrayGet(ions, k);
+      fn = ion->dbfiles[DB_EN-1];
+      f = OpenFileRO(fn, &fh, &swp);
+      if (f == NULL) {
+	printf("File %s does not exist\n", fn);
+	return -1;
+      }
+      for (i = 0; i < fh.nblocks; i++) {
+	n = ReadENHeader(f, &h, swp);
+	nlevels += h.nlevels;
+	if (k == 0 && h.nele == ion->nele-1) {
+	  nlevels += h.nlevels;
+	}
+	FSEEK(f, h.length, SEEK_CUR);
+      }
+    }
+    _min_levels_per_block = nlevels/_max_blocks;
+  }
   for (k = 0; k < ions->dim; k++) {
     ion = (ION *) ArrayGet(ions, k);
     ion->n0 = ion->n;
@@ -1058,6 +1115,9 @@ int SetBlocks(double ni, char *ifn) {
       }
       FSEEK(f, h.length, SEEK_CUR);
     }
+    if (k == 0 && ion0.n < 0) {
+      nlevels -= nionized;
+    }
     ion->nlevels = nlevels;
     ion->iblock = (LBLOCK **) malloc(sizeof(LBLOCK *)*nlevels);
     for (i = 0; i < nlevels; i++) ion->iblock[i] = NULL;
@@ -1066,6 +1126,7 @@ int SetBlocks(double ni, char *ifn) {
     ion->p = (short *) malloc(sizeof(short)*nlevels);
     ion->vnl = (short *) malloc(sizeof(short)*nlevels);
     ion->nk = (short *) malloc(sizeof(short)*nlevels);
+    ion->izp = (short *) malloc(sizeof(short)*nlevels);
     ion->vni = (short *) malloc(sizeof(short)*nlevels);
     ion->ibase = (short *) malloc(sizeof(short)*nlevels);
     ion->sw = (short *) malloc(sizeof(short)*nlevels);
@@ -1095,6 +1156,10 @@ int SetBlocks(double ni, char *ifn) {
 	FSEEK(f, h.length, SEEK_CUR);
 	continue;
       } else if (h.nele == ion->nele-1) {
+	if (k == 0 && ion0.n < 0) {
+	  FSEEK(f, h.length, SEEK_CUR);
+	  continue;
+	}
 	for (i = 0; i < h.nlevels; i++) {
 	  n = ReadENRecord(f, &r0[i], swp);
 	}
@@ -1151,15 +1216,16 @@ int SetBlocks(double ni, char *ifn) {
 	}
 	int nilev = h.nlevels;
 	if (ifn) {
-	  nbs = 0;
 	  nilev = FindLevelBlock(h.nlevels, r0, &r1, ion->nele-1, ifn, &nbs); 
 	  if (nilev <= 0) {
 	    printf("Ionized block %d of ion %d ", nb, ion->nele);
 	    printf("does not match a block in file %s\n", ifn);
 	    printf("nlevels = %d VS %d\n", h.nlevels, nilev);
-	    //Abort(1);
+	    printf("ilevel0 = %d\n", r0[0].ilev);
 	  }
-	  printf("ionized match: %d %d %d %d %d %d\n", ion->nele, h.nele, nb, h.nlevels, nilev, nbs);	  
+	  if (h.nlevels != nilev) {
+	    printf("ionized mismatch: %d %d %d %d %d %d\n", ion->nele, h.nele, nb, h.nlevels, nilev, nbs);
+	  }
 	}
 	if (k > 0) {
 	  for (i = 0; i < h.nlevels; i++) {
@@ -1174,6 +1240,7 @@ int SetBlocks(double ni, char *ifn) {
 	    ion->ilev[p] = ion1->ilev[q];
 	    ion->j[p] = JFromENRecord(&(r0[i]));
 	    ion->nk[p] = h.nele;
+	    GetNComplex(ncomplex, r0[i].ncomplex);
 	    if (r0[i].p < 0) {
 	      ion->vnl[p] = -r0[i].p;
 	      ion->p[p] = 1;
@@ -1184,11 +1251,15 @@ int SetBlocks(double ni, char *ifn) {
 	    ion->vni[p] = VNIFromSName(r0[i].sname);
 	    ion->ibase[p] = -1;
 	    ion->energy[p] = r0[i].energy;
+	    SetZeroPopComplex(ion, p, ncomplex);
+	    nmx = ion->vnl[p]/100;
+	    if (_vnmx < nmx) _vnmx = nmx;
 	  }
 	} else {
 	  blk.ncomplex[0].n = 0;
 	  blk.nlevels = 0;
 	  blkp = NULL;
+	  q = -1;
 	  for (i = 0; i < h.nlevels; i++) {
 	    imx = GetNComplex(ncomplex, r0[i].ncomplex)-1;
 	    nmx = ncomplex[imx].n;
@@ -1216,7 +1287,7 @@ int SetBlocks(double ni, char *ifn) {
 	      CopyNComplex(blk.ncomplex, ncomplex);
 	      blkp = ArrayAppend(blocks, &blk, InitBlockData);
 	      q = -1;
-	    } else if (NewLevelBlock(i, nb0, ncomplex, blk.ncomplex)) {
+	    } else if (NewLevelBlock(i, q+1, nb0, ncomplex, blk.ncomplex)) {
 	      if (blkp) {
 		if (blkp->nlevels > nlevels) {
 		  blkp->n = (double *) ReallocNew(blkp->n, 
@@ -1269,6 +1340,9 @@ int SetBlocks(double ni, char *ifn) {
 	    ion->vni[p] = VNIFromSName(r0[i].sname);
 	    ion->ibase[p] = -1;
 	    ion->energy[p] = r0[i].energy;
+	    SetZeroPopComplex(ion, p, ncomplex);
+	    nmx = ion->vnl[p]/100;
+	    if (_vnmx < nmx) _vnmx = nmx;
 	    if (ifn) {
 	      if (i < nilev) {
 		if (r1[i].ilev > ion0.imax[0]) ion0.imax[0] = r1[i].ilev;
@@ -1314,6 +1388,7 @@ int SetBlocks(double ni, char *ifn) {
       blk.ncomplex[0].n = 0;
       blkp = NULL;
       nlevels = 0;
+      q = -1;
       for (i = 0; i < h.nlevels; i++) {
 	n = ReadENRecord(f, &r, swp);
 	imx = GetNComplex(ncomplex, r.ncomplex)-1;
@@ -1342,7 +1417,7 @@ int SetBlocks(double ni, char *ifn) {
 	  CopyNComplex(blk.ncomplex, ncomplex);
 	  blkp = ArrayAppend(blocks, &blk, InitBlockData);
 	  q = -1;
-	} else if (NewLevelBlock(i, nb, ncomplex, blk.ncomplex)) {
+	} else if (NewLevelBlock(i, q+1, nb, ncomplex, blk.ncomplex)) {
 	  if (blkp) {
 	    if (blkp->nlevels > nlevels) {
 	      blkp->n = (double *) ReallocNew(blkp->n, 
@@ -1428,6 +1503,8 @@ int SetBlocks(double ni, char *ifn) {
 	}
 	ion->vni[p] = VNIFromSName(r.sname);
 	ion->ibase[p] = IBaseFromENRecord(&r);
+	nmx = ion->vnl[p]/100;
+	if (_vnmx < nmx) _vnmx = nmx;
 	if (ion->ibase[p] < 0 && ion->iground >= 0) {
 	  if (ion->nele == 2) {
 	    if (r.ncomplex[0] == '1' && r.ncomplex[1] == '*') {
@@ -1437,6 +1514,7 @@ int SetBlocks(double ni, char *ifn) {
 	    ion->ibase[p] = ion->iground;
 	  }
 	}
+	SetZeroPopComplex(ion, p, ncomplex);
 	ion->sw[p] = 0;
 	if (ion->nele == 2) {
 	  if (r.ncomplex[0] == '1' && r.ncomplex[1] == '*') {
@@ -1512,6 +1590,19 @@ int SetBlocks(double ni, char *ifn) {
   if (k > 0) {
     k = 2*k*(k+2);
     bmatrix = (double *) malloc(sizeof(double)*k);
+  }
+
+  _tci = malloc(sizeof(double*)*(_vnmx+1));
+  _t3r = malloc(sizeof(double*)*(_vnmx+1));
+  _trr = malloc(sizeof(double*)*(_vnmx+1));
+  _tai = malloc(sizeof(double*)*(_vnmx+1));
+  _tdc = malloc(sizeof(double*)*(_vnmx+1));
+  for (i = 0; i <= _vnmx; i++) {
+    _tci[i] = malloc(sizeof(double)*ions->dim);
+    _t3r[i] = malloc(sizeof(double)*ions->dim);
+    _trr[i] = malloc(sizeof(double)*ions->dim);
+    _tai[i] = malloc(sizeof(double)*ions->dim);
+    _tdc[i] = malloc(sizeof(double)*ions->dim);
   }
   
   return 0;
@@ -3782,6 +3873,16 @@ double BlockRelaxation(int iter) {
   double a, b, c, d, h, td;
   int nlevels;
 
+  for (i = 0; i <= _vnmx; i++) {
+    for (j = 0; j < ions->dim; j++) {
+    _tci[i][j] = 0.0;
+    _t3r[i][j] = 0.0;
+    _trr[i][j] = 0.0;
+    _tai[i][j] = 0.0;
+    _tdc[i][j] = 0.0;
+    }
+  }
+  
   for (k = 0; k < blocks->dim; k++) {
     blk1 = (LBLOCK *) ArrayGet(blocks, k);
     if (blk1->nlevels == 1) {
@@ -3921,8 +4022,15 @@ double BlockRelaxation(int iter) {
 	q = ion->ilev[r->f];    
 	if (electron_density > 0.0) {
 	  if (blk1->r[p]) {
+	    double rt = blk1->r[p] * electron_density * r->dir;
 #pragma omp atomic
-	    blk2->n[q] += blk1->r[p] * electron_density * r->dir;
+	    blk2->n[q] += rt;
+#pragma omp atomic
+	    _trr[0][k] += rt;
+	    int nv = ion->vnl[r->f]/100;
+	    if (nv > _vnmx) nv = _vnmx;
+#pragma omp atomic
+	    _trr[nv][k] += rt;	    
 	  }
 	} 
 	if (r->inv > 0.0 && photon_density > 0.0) {
@@ -3981,13 +4089,27 @@ double BlockRelaxation(int iter) {
 	j = ion->iblock[r->f]->ib;
 	q = ion->ilev[r->f];    
 	if (blk1->r[p]) {
+	  double rt = blk1->r[p] * r->dir;
 #pragma omp atomic
-	  blk2->n[q] += blk1->r[p] * r->dir;
+	  blk2->n[q] += rt;
+#pragma omp atomic
+	  _tai[0][k] += rt;
+	  int nv = ion->vnl[r->i]/100;
+	  if (nv > _vnmx) nv = _vnmx;
+#pragma omp atomic
+	  _tai[nv][k] += rt;
 	}
 	if (r->inv > 0.0 && electron_density > 0.0) {
 	  if (blk2->r[q]) {
+	    double rt = blk2->r[q] * electron_density * r->inv;
 #pragma omp atomic
-	    blk1->n[p] += blk2->r[q] * electron_density * r->inv;
+	    blk1->n[p] += rt;
+#pragma omp atomic
+	    _tdc[0][k] += rt;
+	    int nv = ion->vnl[r->i]/100;
+	    if (nv > _vnmx) nv = _vnmx;
+#pragma omp atomic
+	    _tdc[nv][k] += rt;
 	  }
 	}
       }
@@ -4015,14 +4137,27 @@ double BlockRelaxation(int iter) {
 	  j = ion->iblock[r->f]->ib;
 	  q = ion->ilev[r->f];    
 	  if (blk1->r[p]) {
+	    double rt = blk1->r[p] * electron_density * r->dir;
 #pragma omp atomic
-	    blk2->n[q] += blk1->r[p] * electron_density * r->dir;
+	    blk2->n[q] += rt;
+#pragma omp atomic
+	    _tci[0][k] += rt;
+	    int nv = ion->vnl[r->i]/100;
+	    if (nv > _vnmx) nv = _vnmx;
+#pragma omp atomic
+	    _tci[nv][k] += rt;
 	  }
 	  if (r->inv) {
 	    if (blk2->r[q]) {
+	      double rt = blk2->r[q] * electron_density * electron_density * r->inv;
 #pragma omp atomic
-	      blk1->n[p] += blk2->r[q] * electron_density * 
-		electron_density * r->inv;
+	      blk1->n[p] += rt;
+#pragma omp atomic
+	      _t3r[0][k] += rt;
+	      int nv = ion->vnl[r->i]/100;
+	      if (nv > _vnmx) nv = _vnmx;
+#pragma omp atomic
+	      _t3r[nv][k] += rt;
 	    }
 	  }
 	}
@@ -4220,22 +4355,134 @@ double BlockRelaxation(int iter) {
   return d;
 }
 
-int LevelPopulation(void) {
-  int i, n;
-  double d, c;
+void PrintIB(FILE *f, int i) {
+  int n, k;
+  double na, zb;
+  ION *ion;
+  
+  na = ion0.nt;
+  zb = ion0.nt*(ion0.atom-ion0.nele);
+  for (k = ions->dim-1; k >= 0; k--) {
+    ion = (ION *) ArrayGet(ions, k);
+    na += ion->nt;
+    zb += ion->nt*(ion0.atom-ion->nele);
+  }
+  zb /= na;
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "ci", n);
+    for (k = 0; k < ions->dim; k++) {
+      fprintf(f, " %11.4E", _tci[n][k]);
+    }
+    fprintf(f, "\n");
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "3r", n);
+    for (k = 0; k < ions->dim; k++) {
+      fprintf(f, " %11.4E", _t3r[n][k]);
+    }
+    fprintf(f, "\n");
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "ai", n);
+    for (k = 0; k < ions->dim; k++) {
+      fprintf(f, " %11.4E", _tai[n][k]);
+    }
+    fprintf(f, "\n");
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "dc", n);
+    for (k = 0; k < ions->dim; k++) {
+      fprintf(f, " %11.4E", _tdc[n][k]);
+    }
+    fprintf(f, "\n");
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "rr", n);
+    for (k = 0; k < ions->dim; k++) {
+      fprintf(f, " %11.4E", _trr[n][k]);
+    }
+    fprintf(f, "\n");
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "ion", n);
+    for (k = 0; k < ions->dim; k++) {
+      fprintf(f, " %11.4E", _tci[n][k]+_tai[n][k]);
+    }
+    fprintf(f, "\n");
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "rec", n);
+    for (k = 0; k < ions->dim; k++) {
+      fprintf(f, " %11.4E", _t3r[n][k]+_tdc[n][k]+_trr[n][k]);
+    }	  
+    fprintf(f, "\n");
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "rion", n);
+    for (k = 0; k < ions->dim; k++) {
+      ion = (ION *) ArrayGet(ions, k);
+      double rion = _tci[n][k]+_tai[n][k];
+      if (ion->nt > 0) {
+	rion /= ion->nt;
+      }
+      fprintf(f, " %11.4E", rion);
+    }
+    fprintf(f, "\n");
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "rrec", n);
+    for (k = 0; k < ions->dim; k++) {
+      double rrec = _t3r[n][k]+_tdc[n][k]+_trr[n][k];
+      if (k == 0) {
+	if (ion0.nt > 0) {
+	  rrec /= ion0.nt;
+	}
+      } else {
+	ion = (ION *) ArrayGet(ions, k-1);
+	if (ion->nt > 0) {
+	  rrec /= ion->nt;
+	}
+      }
+      fprintf(f, " %11.4E", rrec);
+    }
+    fprintf(f, "\n");
+  }
+  fprintf(f, "%5s %11d %11.4E %11.4E\n", "zbar", i, na, zb);
+  char sbuf[2048], ibuf[64];
+  if (ProcID() >= 0) {
+    sprintf(sbuf, "pid=%06d %5d %11.4E", i, ion0.nt/na);
+  } else {
+    sprintf(sbuf, "%5d %11.4E", i, ion0.nt/na);
+  }
+  for (k = 0; k < ions->dim; k++) {
+    ion = (ION *) ArrayGet(ions, k);
+    sprintf(ibuf, " %11.4E", ion->nt/na);
+    strcat(sbuf, ibuf);
+  }
+  fprintf(f, "%s\n", sbuf);
+}  
 
-  if (!_silent) {
+int LevelPopulation(void) {
+  int i, k, n, m;
+  double d, c, zb, na;
+  ION *ion, *ion1;
+
+  if (_silent <= 0) {
+    n = ion0.nionized;
+    for (i = 0; i < ions->dim; i++) {
+      ion = (ION *) ArrayGet(ions, i);
+      n += ion->nlevels;
+    }
     if (ProcID() >= 0) {
-      printf("pid=%06d Population Iteration:\n", ProcID());
+      printf("pid=%06d Population Iteration: %d blocks %d levels\n", ProcID(), blocks->dim, n);
     } else {
-      printf("Population Iteration:\n");
+      printf("Population Iteration: %d blocks %d levels\n", blocks->dim, n);
     }
   }
   if (_ltepop > 0) {
-    int ig, ig1, k, m, p, p1;
-    LBLOCK *blk, *blk1;
-    double e0, e1, te, lam2, c, nt, na;
-    ION *ion, *ion1;
+    int ig, ig1, p, p1;
+    LBLOCK *blk, *blk1, *blk2;
+    double e0, e1, te, lam2, nt, te0, ne0;
 
     te = EleMaxwellTemp();
     if (te <= 0) {
@@ -4246,9 +4493,11 @@ int LevelPopulation(void) {
       printf("LTE pop with 0 electron density\n");
       return 0;
     }
+    te0 = te;
+    ne0 = electron_density*1e10;
     te /= HARTREE_EV;
     lam2 = 2*PI/te;
-    c = 2/(lam2*sqrt(lam2)*electron_density*1e10*VOLUME_AU);
+    c = 2/(lam2*sqrt(lam2)*ne0*VOLUME_AU);
     ig1 = -1;
     e1 = 0.0;
     nt = 0.0;
@@ -4272,28 +4521,95 @@ int LevelPopulation(void) {
 	ion1 = (ION *) ArrayGet(ions, k+1);
 	blk1 = ion1->iblock[ig1];
 	p1 = ion1->ilev[ig1];
-	blk->n[p] = blk1->n[p1]*c*(ion->j[ig]+1.0)/(ion1->j[ig1]+1.0);
-	blk->n[p] *= exp(-(ion->energy[ig]-ion1->energy[ig1])/te);
+	blk->n[p] = log(blk1->n[p1]*c*(ion->j[ig]+1.0)/(ion1->j[ig1]+1.0));
+	blk->n[p] -= (ion->energy[ig]-ion1->energy[ig1])/te;
+	blk->n[p] = exp(blk->n[p]);
       }
+      ion->nt += blk->n[p];
       nt += blk->n[p];
       blk1 = blk;
+      blk2 = NULL;
       p1 = p;
+      ig1 = -1;
+      e0 = 1e30;      
       for (m = 0; m < ion->nlevels; m++) {
-	if (m == ig) continue;
+	if (m == ig) {
+	  continue;
+	}
 	blk = ion->iblock[m];
 	p = ion->ilev[m];
-	blk->n[p] = blk1->n[p1]*(ion->j[m]+1.0)/(ion->j[ig]+1.0);
-	blk->n[p] *= exp(-(ion->energy[m]-ion->energy[ig])/te);
-	nt += blk->n[p];
+	if (blk->iion < 0) {
+	  if (ig1 < 0) {
+	    e0 = ion->energy[m];
+	    ig1 = m;
+	    n = p;
+	    blk->n[n] = log(blk1->n[p1]*c*(ion->j[m]+1.0)/(ion->j[ig]+1.0));
+	    blk->n[n] -= (ion->energy[m]-ion->energy[ig])/te;
+	    blk->n[n] = exp(blk->n[n]);
+	    blk2 = blk;
+	  } else {	    
+	    blk->n[p] = log(blk2->n[n]*(ion->j[m]+1.0)/(ion->j[ig1]+1.0));
+	    blk->n[p] -= (ion->energy[m]-ion->energy[ig1])/te;
+	    blk->n[p] = exp(blk->n[p]);
+	    blk->n[p] = 0.0;
+	  }
+	  nt += blk->n[p];
+	  ion0.nt += blk->n[p];
+	} else {
+	  if (k > 0 && blk->iion < k) {
+	    blk->n[p] = 0.0;
+	    continue;
+	  }
+	  blk->n[p] = log(blk1->n[p1]*(ion->j[m]+1.0)/(ion->j[ig]+1.0));
+	  blk->n[p] -= (ion->energy[m]-ion->energy[ig])/te;
+	  blk->n[p] = exp(blk->n[p]);
+	  nt += blk->n[p];
+	  ion->nt += blk->n[p];
+	} 
       }
+      ig1 = ig;
     }
     na /= nt;
+    ion0.nt *= na;
     for (k = ions->dim-1; k >= 0; k--) {
       ion = (ION *) ArrayGet(ions, k);
+      ion->nt *= na;
       for (m = 0; m < ion->nlevels; m++) {
 	blk = ion->iblock[m];
+	if (k > 0 && blk->iion < k) continue;
 	p = ion->ilev[m];
 	blk->n[p] *= na;
+      }
+    }
+    if (_silent <= 0) {
+      na = ion0.nt;
+      zb = ion0.nt*(ion0.atom-ion0.nele);
+      for (k = ions->dim-1; k >= 0; k--) {
+	ion = (ION *) ArrayGet(ions, k);
+	na += ion->nt;
+	zb += ion->nt*(ion0.atom-ion->nele);
+      }
+      if (_silent < 0) {
+	char sbuf[2048], ibuf[64];
+	if (ProcID() >= 0) {
+	  sprintf(sbuf, "pid=%06d pops: %11.4E", ion0.nt/na);
+	} else {
+	  sprintf(sbuf, "pops: %11.4E", ion0.nt/na);
+	}
+	for (k = 0; k < ions->dim; k++) {
+	  ion = (ION *) ArrayGet(ions, k);
+	  sprintf(ibuf, " %11.4E", ion->nt/na);
+	  strcat(sbuf, ibuf);
+	}
+	printf("%s\n", sbuf);
+      }  
+      zb /= na;
+      if (ProcID() >= 0) {
+	printf("pid=%06d zbar: %11.4E %11.4E %11.4E %11.4E\n",
+	       ProcID(), te0, ne0, zb, TotalSize());
+      } else {
+	printf("zbar: %11.4E %11.4E %11.4E %11.4E\n",
+	       te0, ne0, zb, TotalSize());
       }
     }
     return 0;
@@ -4309,13 +4625,22 @@ int LevelPopulation(void) {
     BlockPopulation(n);
     d = BlockRelaxation(i);
     wt1 = WallTime();
-    if (!_silent) {
+    if (_silent < 0) PrintIB(stdout, i);
+    if (_silent <= 0) {
+      na = ion0.nt;
+      zb = ion0.nt*(ion0.atom-ion0.nele);
+      for (k = ions->dim-1; k >= 0; k--) {
+	ion = (ION *) ArrayGet(ions, k);
+	na += ion->nt;
+	zb += ion->nt*(ion0.atom-ion->nele);
+      }
+      zb /= na;
       if (ProcID() >= 0) {
-	printf("pid=%06d %5d %11.4E %11.4E %11.4E %11.4E\n",
-	       ProcID(), i, d, wt1-wt0, wt1-wt00, TotalSize());
+	printf("pid=%06d %5d %11.4E %11.4E %11.4E %11.4E %11.4E\n",
+	       ProcID(), i, d, zb, wt1-wt0, wt1-wt00, TotalSize());
       } else {
-	printf("%5d %11.4E %11.4E %11.4E %11.4E\n",
-	       i, d, wt1-wt0, wt1-wt00, TotalSize());
+	printf("%5d %11.4E %11.4E %11.4E %11.4E %11.4E\n",
+	       i, d, zb, wt1-wt0, wt1-wt00, TotalSize());
       }
     }
     wt0 = wt1;
@@ -5160,8 +5485,10 @@ int AddRate(ION *ion, ARRAY *rts, RATE *r, int m, int **irb) {
   RATE *r0;
   int i, rbks;
   double drbks;
-  
-  if (r->dir <= 0 && r->inv <= 0 && m <= 1) return 1;
+
+  if (r->dir<=0 && r->inv<=0 && m <= 1) return 1;
+  if (r->i < 0 || r->f < 0) return 1;
+  if (ion->izp[r->i] || ion->izp[r->f]) return 1;
   ib = ion->iblock[r->i];
   fb = ion->iblock[r->f];
   if (ib == NULL || fb == NULL) return 1;
@@ -6270,8 +6597,6 @@ int SetCIRates(int inv) {
   TFILE *f;  
   int swp;
   int **irb;
-  
-  if (ion0.n < 0.0) return 0;
 
   if (ion0.atom <= 0) {
     printf("ERROR: Blocks not set, exitting\n");
@@ -6283,6 +6608,7 @@ int SetCIRates(int inv) {
     if (_krc >= 0 && k != _krc) continue;
     ion = (ION *) ArrayGet(ions, k);
     ArrayFree(ion->ci_rates, FreeBlkRateData);
+    if (k == 0 && ion0.n < 0) continue;
     f = OpenFileRO(ion->dbfiles[DB_CI-1], &fh, &swp);
     if (f == NULL) {
       printf("File %s does not exist, skipping.\n", ion->dbfiles[DB_CI-1]);
@@ -6364,7 +6690,6 @@ int SetRRRates(int inv) {
   double *x, *logx, *y, *p;
   int **irb;
 
-  if (ion0.n < 0.0) return 0;
   if (ion0.atom <= 0) {
     printf("ERROR: Blocks not set, exitting\n");
     exit(1);
@@ -6374,6 +6699,7 @@ int SetRRRates(int inv) {
     if (_krc >= 0 && k != _krc) continue;
     ion = (ION *) ArrayGet(ions, k);
     ArrayFree(ion->rr_rates, FreeBlkRateData);
+    if (k == 0 && ion0.n < 0) continue;
     f = OpenFileRO(ion->dbfiles[DB_RR-1], &fh, &swp);
     if (f == NULL) {
       printf("File %s does not exist, skipping.\n", ion->dbfiles[DB_RR-1]);
@@ -6414,6 +6740,11 @@ int SetRRRates(int inv) {
 	      if (skip) continue;
 	      rt[jb].i = r[jb].f;
 	      rt[jb].f = r[jb].b;
+	      if (r[jb].f < 0 || r[jb].b < 0) {
+		free(r[jb].params);
+		free(r[jb].strength);
+		continue;
+	      }
 	      rt[jb].dir = 0;
 	      rt[jb].inv = 0;
 	      j1 = ion->j[r[jb].f];
@@ -6421,8 +6752,8 @@ int SetRRRates(int inv) {
 	      e = ion->energy[r[jb].f] - ion->energy[r[jb].b];
 	      data[0] = 3.5 + (r[jb].kl%1000);
 	      if (e < 0.0) {
-		MPrintf(-1, "%d %d %10.3E %10.3E\n",
-			r[jb].f, r[jb].b,
+		MPrintf(-1, "invalid rr: %d %d %d %d %10.3E %10.3E\n",
+			k, h.nele, r[jb].f, r[jb].b,
 			ion->energy[r[jb].f], ion->energy[r[jb].b]);
 		Abort(1);
 	      }
@@ -6455,7 +6786,9 @@ int SetRRRates(int inv) {
 	    }
 	  }
 	  for (jb = 0; jb < nrb; jb++) {
-	    AddRate(ion, ion->rr_rates, &rt[jb], 0, irb);
+	    if (rt[jb].i >= 0 && rt[jb].f >= 0) {
+	      AddRate(ion, ion->rr_rates, &rt[jb], 0, irb);
+	    }
 	  }
 	  nrb = h.ntransitions-i-1;
 	  nrb = Min(nrb, NRTB);
@@ -6488,7 +6821,7 @@ int SetAIRatesInner(char *fn) {
     printf("inner_auger must be 2 for this mode\n");
     return 0;
   }
-  if (ion0.n < 0.0) return 0;
+
   if (ion0.atom <= 0) {
     printf("ERROR: Blocks not set, exitting\n");
     exit(1);
@@ -6554,8 +6887,6 @@ int SetAIRates(int inv) {
   int ibase;
   int **irb;
 
-  if (ion0.n < 0.0) return 0;
-
   if (ion0.atom <= 0) {
     printf("ERROR: Blocks not set, exitting\n");
     exit(1);
@@ -6568,6 +6899,7 @@ int SetAIRates(int inv) {
     if (k < ions->dim - 1) ion1 = (ION *) ArrayGet(ions, k+1);
     else ion1 = NULL;
     ArrayFree(ion->ai_rates, FreeBlkRateData);
+    if (k == 0 && ion0.n < 0) continue;
     f = OpenFileRO(ion->dbfiles[DB_AI-1], &fh, &swp);
     if (f == NULL) {
       printf("File %s does not exist, skipping.\n", ion->dbfiles[DB_AI-1]);
@@ -6753,7 +7085,7 @@ int DRBranch(void) {
 	blk1->n[m] = 0.0;
       }
     }
-    if (!_silent) {
+    if (_silent <= 0) {
       if (ProcID() >= 0) {
 	printf("pid=%06d %5d %11.4E\n", ProcID(), i, d);
       } else {
@@ -7018,6 +7350,7 @@ int ModifyRates(char *fn) {
 
 int DumpRates(char *fn, int k, int m, int imax, int a) {
   TFILE *f;
+  FILE *f1;
   int i, t, p, q, n;
   short nele;
   double energy;
@@ -7028,30 +7361,40 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
   char s[1024];
   
   if (k == 0) {
-    f = FOPEN(fn, "w");
-    if (f == NULL) {
-      printf("cannot open file %s\n", fn);
-      return -1;
-    }
-    n = blocks->dim*blocks->dim;
-    ResetWidMPI();
+    if (m < 0) {
+      f1 = fopen(fn, "w");
+      if (f1 == NULL) {
+	printf("cannot open file %s\n", fn);
+	return -1;
+      }      
+      PrintIB(f1, 0);
+      fclose(f1);
+    } else {
+      f = FOPEN(fn, "w");
+      if (f == NULL) {
+	printf("cannot open file %s\n", fn);
+	return -1;
+      }
+      n = blocks->dim*blocks->dim;
+      ResetWidMPI();
 #pragma omp parallel default(shared) private(p, q, t, s)
-    {
-      int w = 0;
-      for (p = 0; p < blocks->dim; p++) {
-	LBLOCK *bp = (LBLOCK *) ArrayGet(blocks, p);
-	for (q = 0; q < blocks->dim; q++) {
-	  if (SkipWMPI(w++)) continue;
-	  LBLOCK *bq = (LBLOCK *) ArrayGet(blocks, q);
-	  t = q*blocks->dim + p;	
-	  sprintf(s, "%5d %5d %5d %12.5E %12.5E %12.5E %12.5E %12.5E\n",
-		  p, q, bq->nlevels, bmatrix[t], bmatrix[n+p], bp->nb, bq->nb, 
-		  bmatrix[t]*bq->nb);
-	  FWRITE(s, 1, strlen(s), f);
+      {
+	int w = 0;
+	for (p = 0; p < blocks->dim; p++) {
+	  LBLOCK *bp = (LBLOCK *) ArrayGet(blocks, p);
+	  for (q = 0; q < blocks->dim; q++) {
+	    if (SkipWMPI(w++)) continue;
+	    LBLOCK *bq = (LBLOCK *) ArrayGet(blocks, q);
+	    t = q*blocks->dim + p;	
+	    sprintf(s, "%5d %5d %5d %12.5E %12.5E %12.5E %12.5E %12.5E\n",
+		    p, q, bq->nlevels, bmatrix[t], bmatrix[n+p], bp->nb, bq->nb, 
+		    bmatrix[t]*bq->nb);
+	    FWRITE(s, 1, strlen(s), f);
+	  }
 	}
       }
+      FCLOSE(f);
     }
-    FCLOSE(f);
     return 0;
   }
   q = 0;
@@ -7136,15 +7479,17 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
 	  if (ion->iblock[t] == NULL) continue;
 	  q = ion->ilev[t];
 	  energy = ion->energy[t];
+	  nele = -1;
 	  if (p == ion->iblock[t]->iion) nele = ion->nele;
-	  else if (p == ion->iblock[t]->iion + 1) nele = ion->nele - 1;
-	  else nele = ion->nele + 1;
+	  else if (p == ion->iblock[t]->iion+1 && p == 0) nele = ion->nele - 1;
+	  else if (p == ion->iblock[t]->iion-1) nele = ion->nele + 1;
+	  if (nele < 0) break;
 	  if (a == 0) {
 	    FWRITE(&(nele), sizeof(short), 1, f);
 	    FWRITE(&t, sizeof(int), 1, f);
 	    FWRITE(&(ion->iblock[t]->ib), sizeof(int), 1, f);
 	    FWRITE(&q, sizeof(int), 1, f);
-	    FWRITE(&(ion->j[t]), sizeof(short), 1, f);
+	    FWRITE(&(ion->j[t]), sizeof(int), 1, f);
 	    FWRITE(&(ion->ibase[t]), sizeof(short), 1, f);
 	    FWRITE(&(ion->vnl[t]), sizeof(short), 1, f);
 	    FWRITE(&(ion->energy[t]), sizeof(double), 1, f);
@@ -7156,7 +7501,7 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
 	    x = ion->iblock[t]->rc1[q];
 	    FWRITE(&x, sizeof(double), 1, f);	
 	  } else {
-	    sprintf(s, "%3d %6d %6d %6d %6d %4d %4d %15.8E %10.4E %10.4E %10.4E %10.4E %10.4E\n", 
+	    sprintf(s, "%3d %8d %8d %8d %8d %5d %5d %15.8E %10.4E %10.4E %10.4E %10.4E %10.4E\n", 
 		    nele, t, ion->iblock[t]->ib, q, ion->j[t],
 		    ion->ibase[t], ion->vnl[t], ion->energy[t],
 		    ion->iblock[t]->n[q],
@@ -8019,6 +8364,14 @@ void SetOptionCRM(char *s, char *sp, int ip, double dp) {
   }
   if (0 == strcmp(s, "crm:new_level_blocks")) {
     _new_level_blocks = ip;
+    return;
+  }
+  if (0 == strcmp(s, "crm:min_levels_per_block")) {
+    _min_levels_per_block = ip;
+    return;
+  }
+  if (0 == strcmp(s, "crm:max_blocks")) {
+    _max_blocks = ip;
     return;
   }
   if (0 == strcmp(s, "crm:rctzs")) {
