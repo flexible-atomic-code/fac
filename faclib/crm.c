@@ -4450,7 +4450,7 @@ void PrintIB(FILE *f, int i) {
   fprintf(f, "%5s %11d %11.4E %11.4E\n", "zbar", i, na, zb);
   char sbuf[2048], ibuf[64];
   if (ProcID() >= 0) {
-    sprintf(sbuf, "pid=%06d %5d %11.4E", i, ion0.nt/na);
+    sprintf(sbuf, "pid=%06d %5d %11.4E", ProcID(), i, ion0.nt/na);
   } else {
     sprintf(sbuf, "%5d %11.4E", i, ion0.nt/na);
   }
@@ -4592,7 +4592,7 @@ int LevelPopulation(void) {
       if (_silent < 0) {
 	char sbuf[2048], ibuf[64];
 	if (ProcID() >= 0) {
-	  sprintf(sbuf, "pid=%06d pops: %11.4E", ion0.nt/na);
+	  sprintf(sbuf, "pid=%06d pops: %11.4E", ProcID(), ion0.nt/na);
 	} else {
 	  sprintf(sbuf, "pops: %11.4E", ion0.nt/na);
 	}

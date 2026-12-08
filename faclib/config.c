@@ -473,7 +473,7 @@ int ShellsFromString(char *scfg, double *dnq, SHELL **shell) {
 	printf("not all L-terms are allowed for n >= %d\n", 512);
 	exit(1);
       }
-      nkl = n[nn-1];
+      nkl = EffNRN(n[nn-1]);
       for (i = 0; i < nkl; i++) {
 	kl[i] = i;	
 	if (iu == 0 && IsShellNR(n[0], kl[i])) {
@@ -631,7 +631,7 @@ int ShellsFromStringNR(char *scfg, double *dnq, SHELL **shell) {
 	printf("not all L-terms are allowed for n >= %d\n", 512);
 	exit(1);
       }
-      nkl = n[nn-1];
+      nkl = EffNRN(n[nn-1]);
       for (i = 0; i < nkl; i++) {
 	kl[i] = i;
       }
@@ -3498,6 +3498,7 @@ int GetAverageConfig(int ng, int *kg, int ic, double *weight, int wm,
 	    w0 = 2*(kappa+1.0);
 	  } else {
 	    i0 = 0;
+	    n = EffNRN(n);
 	    i1 = 2*n-2;
 	    k0 = -1;
 	    w0 = 2.0*n*n;
