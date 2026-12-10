@@ -1001,7 +1001,12 @@ int SaveTransitionEB0(int nlow, int *low, int nup, int *up,
   }
   fhdr.type = DB_TRF;
   strcpy(fhdr.symbol, GetAtomicSymbol());
-  fhdr.atom = GetAtomicNumber();  
+  fhdr.atom = GetAtomicNumber();
+  f = OpenFile(fn, &fhdr);
+  if (SkipBlock(fhdr.type)) {
+    CloseFile(f, &fhdr);
+    return 0;
+  }
   lev1 = GetEBLevel(low[0]);
   DecodeBasisEB(lev1->pb, &i, &j);  
   tr_hdr.nele = lev1->nele;
@@ -1015,7 +1020,6 @@ int SaveTransitionEB0(int nlow, int *low, int nup, int *up,
   nq = 2*abs(m) + 1;
   GetFields(&tr_hdr.bfield, &tr_hdr.efield, &tr_hdr.fangle);
     
-  f = OpenFile(fn, &fhdr);
   InitFile(f, &fhdr, &tr_hdr);
 
   ResetWidMPI();
@@ -1132,6 +1136,11 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
     fhdr.type = DB_TR;
     strcpy(fhdr.symbol, GetAtomicSymbol());
     fhdr.atom = GetAtomicNumber();
+    f = OpenFile(fn, &fhdr);
+    if (SkipBlock(fhdr.type)) {
+      CloseFile(f, &fhdr);
+      return 0;
+    }
     tr_hdr.nele = nele;
     tr_hdr.multipole = m;
     tr_hdr.gauge = GetTransitionGauge();
@@ -1140,7 +1149,6 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
     } else {
       tr_hdr.mode = GetTransitionMode();
     }
-    f = OpenFile(fn, &fhdr);
     InitFile(f, &fhdr, &tr_hdr);
   }
   double tstart = WallTime();

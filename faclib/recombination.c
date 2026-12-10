@@ -3005,6 +3005,10 @@ int SaveRecOccupation(int nlow, int *low, int nup, int *up, char *fn) {
   fhdr.atom = GetAtomicNumber();
   roc_hdr.nele = GetNumElectrons(low[0]);
   f = OpenFile(fn, &fhdr);
+  if (SkipBlock(fhdr.type)) {
+    CloseFile(f, &fhdr);
+    return 0;
+  }
   InitFile(f, &fhdr, &roc_hdr);
   ResetWidMPI();
 #pragma omp parallel default(shared) private(r, i, j, eb, n)
@@ -3090,6 +3094,15 @@ int SaveCX(int nlow, int *low, int nup, int *up, char *fn) {
     printf("CX egrid not setup: %d\n", t_cxegrid);
     return -1;
   }
+  
+  fhdr.type = DB_CX;
+  strcpy(fhdr.symbol, GetAtomicSymbol());
+  fhdr.atom = GetAtomicNumber();
+  if (SkipBlock(fhdr.type)) {
+    CloseFile(f, &fhdr);
+    return 0;
+  }
+  
   pmass = GetAtomicMass();
   for (i = 0; i < n_cxegrid; i++) {
     cxegrid[i] = cxegrid0[i];
@@ -3098,9 +3111,6 @@ int SaveCX(int nlow, int *low, int nup, int *up, char *fn) {
   double z = GetResidualZ();
   int nmc;
   double **mc = LandauZenerMC(cxt, z, n_cxegrid, cxegrid, &nmc);
-  fhdr.type = DB_CX;
-  strcpy(fhdr.symbol, GetAtomicSymbol());
-  fhdr.atom = GetAtomicNumber();
   cx_hdr.nele = GetNumElectrons(low[0]);
   cx_hdr.te0 = t_cxegrid;
   cx_hdr.ne0 = n_cxegrid;
@@ -3295,6 +3305,10 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
 	e0 = e1;
 	continue;
       }
+    }
+    if (SkipBlock(fhdr.type)) {
+      e0 = e1;
+      continue;
     }
     e = (emax - emin)/(0.5*(emin+emax));
     if (auta) {
@@ -3559,6 +3573,10 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
 	e0 = e1;
 	continue;
       }
+    }
+    if (SkipBlock(fhdr.type)) {
+      e0 = e1;
+      continue;
     }
     if (auta) {
       SetPEGrid(-1, a, a, 0.0);

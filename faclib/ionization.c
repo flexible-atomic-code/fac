@@ -1652,6 +1652,10 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
 	continue;
       }
     }
+    if (SkipBlock(fhdr.type)) {
+      e0 = e1;
+      continue;
+    }
     if (auta) {
       SetIEGrid(-1, emin, emax);
     } else {

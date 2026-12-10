@@ -133,7 +133,19 @@ int GetValidLine(FILE *f, char *line, int *nlines) {
   while (1) {
     if (GetLine(f, line, nlines) < 0) return 0;
     r = StrTrim(line, COMMENT);
-    if (r == EOF || (line[0] && line[0] != COMMENT)) break;
+    if (r == EOF) return 0;
+    if (strncmp(line, "\"\"\"", 3) == 0) {
+      while (1) {
+	if (GetLine(f, line, nlines) < 0) return 0;
+	r = StrTrim(line, COMMENT);
+	if (r == EOF) return 0;
+	if (strncmp(line, "\"\"\"", 3) == 0) {
+	  break;
+	}
+      }
+    } else {
+      if (line[0] && line[0] != COMMENT) break;
+    }
   }
   n = strlen(line);
   if (n == 0) return n;
