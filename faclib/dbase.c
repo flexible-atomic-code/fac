@@ -54,7 +54,10 @@ static DR_HEADER dr_header;
 static RO_HEADER ro_header;
 static CX_HEADER cx_header;
 static RC_HEADER rc_header;
-
+static int _rst_block[NDB];
+static char _dbname[NDB][8] = {"EN", "TR", "CE", "RR", "AI", "CI", "SP", "RT",
+			       "DR", "AIM", "CIM", "ENF", "TRF", "CEF", "CEMF",
+			       "RO", "CX", "RC"};
 static EN_SRECORD *mem_en_table = NULL;
 static int mem_en_table_size = 0;
 static EN_SRECORD *mem_enf_table = NULL;
@@ -102,6 +105,7 @@ static double _cwf = 1.0;
 static char _transmod_file[1024] = "";
 static double _ste = -1.0;
 static char _groupmod_file[1024] = "";
+static int _restart = 0;
 
 #define _WSF0(sv, f) do{				\
     n = FWRITE(&(sv), sizeof(sv), 1, f);		\
@@ -125,6 +129,21 @@ static char _groupmod_file[1024] = "";
 #define WSF1(sv, s, k) _WSF1(sv, s, k, f)
 #define RSF0(sv) _RSF0(sv, f)
 #define RSF1(sv, s, k) _RSF1(sv, s, k, f)
+
+int SkipBlock(int t) {
+  if (!_restart) return 0;
+  if (fheader[t-1].nblocks < _rst_block[t-1]) {
+    printf("skip %s for restart: cb=%d rb=%d\n",
+	   _dbname[t-1], fheader[t-1].nblocks, _rst_block[t-1]);
+    fheader[t-1].nblocks++;
+    return 1;
+  }
+  return 0;
+}
+
+int NBlocksInFile(int t) {
+  return fheader[t-1].nblocks;
+}
 
 void *ReallocNew(void *p, int s) {
   void *q;
@@ -837,6 +856,7 @@ int InitDBase(void) {
     fheader[i].type = 0;
     fheader[i].atom = 0;
     fheader[i].nblocks = 0;
+    _rst_block[i] = 0;
   }
   mem_en_table = NULL;
   mem_en_table_size = 0;
@@ -4390,11 +4410,12 @@ TFILE *OpenFile(char *fn, F_HEADER *fhdr) {
 }
 
 TFILE *OpenFileWTN(char *fn, F_HEADER *fhdr, int nth) {
-  int ihdr;
+  int ihdr, swp, nb, n, rst;
   TFILE *f;
 
   ihdr = fhdr->type - 1;
-
+  rst = 0;
+  
   f = FOPEN(fn, "r+b");
   if (f == NULL) {
     if (fheader[ihdr].nblocks > 0) {
@@ -4408,14 +4429,80 @@ TFILE *OpenFileWTN(char *fn, F_HEADER *fhdr, int nth) {
     }
   } else {
     if (fheader[ihdr].nblocks == 0) {
-      FCLOSE(f);
-      f = FOPEN(fn, "wb");
+      if (_restart &&
+	  fhdr->type != DB_EN &&
+	  fhdr->type != DB_ENF &&
+	  fhdr->type != DB_SP &&
+	  fhdr->type != DB_RT &&
+	  fhdr->type != DB_DR &&
+	  fhdr->type != DB_RC) {
+	rst = 1;
+	ReadFHeader(f, fhdr, &swp);
+	if (fhdr->type != ihdr+1) {
+	  printf("%s is not of correct type: %d %d\n",
+		 fn, fhdr->type, ihdr+1);
+	  FCLOSE(f);
+	  Abort(1);
+	}
+	nb = fhdr->nblocks;
+	switch(fhdr->type) {
+	case DB_TR:
+	  n = SkipTRBlocks(f, nb, swp);
+	  break;
+	case DB_CE:
+	  n = SkipCEBlocks(f, nb, swp);
+	  break;
+	case DB_RR:
+	  n = SkipRRBlocks(f, nb, swp);
+	  break;
+	case DB_AI:
+	  n = SkipAIBlocks(f, nb, swp);
+	  break;
+	case DB_CI:
+	  n = SkipCIBlocks(f, nb, swp);
+	  break;
+	case DB_AIM:
+	  n = SkipAIMBlocks(f, nb, swp);
+	  break;
+	case DB_CIM:
+	  n = SkipCIMBlocks(f, nb, swp);
+	  break;
+	case DB_TRF:
+	  n = SkipTRFBlocks(f, nb, swp);
+	  break;
+	case DB_CEF:
+	  n = SkipCEFBlocks(f, nb, swp);
+	  break;
+	case DB_CEMF:
+	  n = SkipCEMFBlocks(f, nb, swp);
+	  break;
+	case DB_RO:
+	  n = SkipROBlocks(f, nb, swp);
+	  break;
+	case DB_CX:
+	  n = SkipCXBlocks(f, nb, swp);
+	  break;
+	default:
+	  n = 0;
+	  break;
+	}
+	if (n != nb) {
+	  printf("%s does not have correct number of blocks: %d %d\n",
+		 fn, n, nb);
+	  FCLOSE(f);
+	  Abort(1);
+	}
+	_rst_block[ihdr] = nb;
+      } else {	
+	FCLOSE(f);
+	f = FOPEN(fn, "wb");
+      }
     }
   }
 
   if (f == NULL) {
     printf("cannot open file %s\n", fn);
-    exit(1);
+    Abort(1);
   }
 
   fheader[ihdr].type = fhdr->type;
@@ -4429,10 +4516,12 @@ TFILE *OpenFileWTN(char *fn, F_HEADER *fhdr, int nth) {
     mr = MPIRank(&nr);
 #endif
   }
+  fhdr->nblocks = _rst_block[ihdr];
   fhdr->nthreads = nr;
   fheader[ihdr].nthreads = nr;
-  WriteFHeader(f, &(fheader[ihdr]));
-
+  if (!rst) {
+    WriteFHeader(f, &(fheader[ihdr]));
+  }
   return f;
 }
 
@@ -4624,33 +4713,33 @@ int DeinitFile(TFILE *f, F_HEADER *fhdr) {
     break;
   case DB_TR:
     FSEEK(f, tr_header.position, SEEK_SET);
-    if (tr_header.length > 0) {
-      n = WriteTRHeader(f, &tr_header);
-    }
+    //if (tr_header.length > 0) {
+    n = WriteTRHeader(f, &tr_header);
+    //}
     break;
   case DB_CE:
     FSEEK(f, ce_header.position, SEEK_SET);
-    if (ce_header.length > 0) {
-      n = WriteCEHeader(f, &ce_header);
-    }
+    //if (ce_header.length > 0) {
+    n = WriteCEHeader(f, &ce_header);
+    //}
     break;
   case DB_RR:
     FSEEK(f, rr_header.position, SEEK_SET);
-    if (rr_header.length > 0) {
-      n = WriteRRHeader(f, &rr_header);
-    }
+    //if (rr_header.length > 0) {
+    n = WriteRRHeader(f, &rr_header);
+    //}
     break;
   case DB_AI:
     FSEEK(f, ai_header.position, SEEK_SET);
-    if (ai_header.length > 0) {
-      n = WriteAIHeader(f, &ai_header);
-    }
+    //if (ai_header.length > 0) {
+    n = WriteAIHeader(f, &ai_header);
+    //}
     break;
   case DB_CI:
     FSEEK(f, ci_header.position, SEEK_SET);
-    if (ci_header.length > 0) {
-      n = WriteCIHeader(f, &ci_header);
-    }
+    //if (ci_header.length > 0) {
+    n = WriteCIHeader(f, &ci_header);
+    //}
     break;
   case DB_SP:
     FSEEK(f, sp_header.position, SEEK_SET);
@@ -4672,15 +4761,15 @@ int DeinitFile(TFILE *f, F_HEADER *fhdr) {
     break;
   case DB_AIM:
     FSEEK(f, aim_header.position, SEEK_SET);
-    if (aim_header.length > 0) {
-      n = WriteAIMHeader(f, &aim_header);
-    }
+    //if (aim_header.length > 0) {
+    n = WriteAIMHeader(f, &aim_header);
+    //}
     break;
   case DB_CIM:
     FSEEK(f, cim_header.position, SEEK_SET);
-    if (cim_header.length > 0) {
-      n = WriteCIMHeader(f, &cim_header);
-    }
+    //if (cim_header.length > 0) {
+    n = WriteCIMHeader(f, &cim_header);
+    //}
     break;
   case DB_ENF:
     FSEEK(f, enf_header.position, SEEK_SET);
@@ -4690,33 +4779,33 @@ int DeinitFile(TFILE *f, F_HEADER *fhdr) {
     break;
   case DB_TRF:
     FSEEK(f, trf_header.position, SEEK_SET);
-    if (trf_header.length > 0) {
-      n = WriteTRFHeader(f, &trf_header);
-    }
+    //if (trf_header.length > 0) {
+    n = WriteTRFHeader(f, &trf_header);
+    //}
     break;
   case DB_CEF:
     FSEEK(f, cef_header.position, SEEK_SET);
-    if (cef_header.length > 0) {
-      n = WriteCEFHeader(f, &cef_header);
-    }
+    //if (cef_header.length > 0) {
+    n = WriteCEFHeader(f, &cef_header);
+    //}
     break;
   case DB_CEMF:
     FSEEK(f, cemf_header.position, SEEK_SET);
-    if (cemf_header.length > 0) {
-      n = WriteCEMFHeader(f, &cemf_header);
-    }
+    //if (cemf_header.length > 0) {
+    n = WriteCEMFHeader(f, &cemf_header);
+    //}
     break;
   case DB_RO:
     FSEEK(f, ro_header.position, SEEK_SET);
-    if (ro_header.length > 0) {
-      n = WriteROHeader(f, &ro_header);
-    }
+    //if (ro_header.length > 0) {
+    n = WriteROHeader(f, &ro_header);
+    //}
     break;
   case DB_CX:
     FSEEK(f, cx_header.position, SEEK_SET);
-    if (cx_header.length > 0) {
-      n = WriteCXHeader(f, &cx_header);
-    }
+    //if (cx_header.length > 0) {
+    n = WriteCXHeader(f, &cx_header);
+    //}
     break;
   case DB_RC:
     FSEEK(f, rc_header.position, SEEK_SET);
@@ -4727,6 +4816,9 @@ int DeinitFile(TFILE *f, F_HEADER *fhdr) {
   default:
     break;
   }
+  FSEEK(f, 0, SEEK_SET);
+  WriteFHeader(f, &(fheader[fhdr->type-1]));
+  FSEEK(f, 0, SEEK_END);
   FFLUSH(f);
   return 0;
 }
@@ -5475,6 +5567,186 @@ double OscillatorStrength(int m, double e, double s, double *ga) {
   return x;
 }  
 
+int SkipTRBlocks(TFILE *f, int ns, int swp) {
+  TR_HEADER h;
+  int nb, n, utr;
+
+  nb = 0;
+  while (1) {
+    n = ReadTRHeader(f, &h, swp, &utr);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipCEBlocks(TFILE *f, int ns, int swp) {
+  CE_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadCEHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipRRBlocks(TFILE *f, int ns, int swp) {
+  RR_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadRRHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipAIBlocks(TFILE *f, int ns, int swp) {
+  AI_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadAIHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipCIBlocks(TFILE *f, int ns, int swp) {
+  CI_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadCIHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipAIMBlocks(TFILE *f, int ns, int swp) {
+  AIM_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadAIMHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipCIMBlocks(TFILE *f, int ns, int swp) {
+  CIM_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadCIMHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipTRFBlocks(TFILE *f, int ns, int swp) {
+  TRF_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadTRFHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipCEFBlocks(TFILE *f, int ns, int swp) {
+  CEF_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadCEFHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipCEMFBlocks(TFILE *f, int ns, int swp) {
+  CEMF_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadCEMFHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipROBlocks(TFILE *f, int ns, int swp) {
+  RO_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadROHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+
+int SkipCXBlocks(TFILE *f, int ns, int swp) {
+  CX_HEADER h;
+  int nb, n;
+
+  nb = 0;
+  while (1) {
+    n = ReadCXHeader(f, &h, swp);
+    if (n == 0) break;
+    FSEEK(f, h.length, SEEK_CUR);
+    nb++;
+    if (nb == ns) break;
+  }
+  return nb;
+}
+  
 int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   TR_HEADER h;
   TR_RECORD r;
@@ -5488,6 +5760,10 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadTRHeader(f1, &h, swp, &utr);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      nb++;
+      continue;      
+    }
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
@@ -5715,7 +5991,13 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCEHeader(f1, &h, swp);
     if (nh == 0) break;
-
+    if (h.ntransitions == 0) {
+      free(h.tegrid);
+      free(h.egrid);
+      free(h.usr_egrid);
+      nb++;
+      continue;
+    }
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
@@ -5857,7 +6139,12 @@ int PrintCEFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCEFHeader(f1, &h, swp);
     if (nh == 0) break;
-
+    if (h.ntransitions == 0) {
+      free(h.tegrid);
+      free(h.egrid);
+      nb++;
+      continue;
+    }
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
@@ -5968,7 +6255,14 @@ int PrintCEMFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCEMFHeader(f1, &h, swp);
     if (nh == 0) break;
-
+    if (h.ntransitions == 0) {
+      free(h.tegrid);
+      free(h.egrid);
+      free(h.thetagrid);
+      free(h.phigrid);
+      nb++;
+      continue;
+    }
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
@@ -6094,7 +6388,10 @@ int PrintROTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadROHeader(f1, &h, swp);
     if (nh == 0) break;
-    
+    if (h.ntransitions == 0) {
+      nb++;
+      continue;
+    }    
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
@@ -6158,7 +6455,11 @@ int PrintCXTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCXHeader(f1, &h, swp);
     if (nh == 0) break;
-    
+    if (h.ntransitions == 0) {
+      free(h.e0);
+      nb++;
+      continue;
+    }
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
@@ -6240,6 +6541,10 @@ int PrintRCTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadRCHeader(f1, &h, swp);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      nb++;
+      continue;
+    }
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
@@ -6314,6 +6619,13 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadRRHeader(f1, &h, swp);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      free(h.tegrid);
+      free(h.egrid);
+      free(h.usr_egrid);
+      nb++;
+      continue;
+    }
     
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
@@ -6458,6 +6770,11 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadAIHeader(f1, &h, swp);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      free(h.egrid);
+      nb++;
+      continue;
+    }
  
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
@@ -6603,6 +6920,11 @@ int PrintAIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadAIMHeader(f1, &h, swp);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      free(h.egrid);
+      nb++;
+      continue;
+    }
     
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
@@ -6686,6 +7008,13 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCIHeader(f1, &h, swp);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      free(h.tegrid);
+      free(h.egrid);
+      free(h.usr_egrid);
+      nb++;
+      continue;
+    }
     
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
@@ -6809,6 +7138,12 @@ int PrintCIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCIMHeader(f1, &h, swp);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      free(h.egrid);
+      free(h.usr_egrid);
+      nb++;
+      continue;
+    }
     
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
@@ -6922,6 +7257,10 @@ int PrintSPTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadSPHeader(f1, &h, swp, &utr);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      nb++;
+      continue;
+    }
     
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
@@ -7086,6 +7425,11 @@ int PrintRTTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadRTHeader(f1, &h, swp);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      nb++;
+      continue;
+    }
+    
     fprintf(f2, "\n");
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
     fprintf(f2, "EDEN\t= %15.8E\n", h.eden);
@@ -7159,6 +7503,11 @@ int PrintDRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadDRHeader(f1, &h, swp);
     if (nh == 0) break;
+    if (h.ntransitions == 0) {
+      nb++;
+      continue;
+    }
+    
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
@@ -12001,6 +12350,10 @@ void SetOptionDBase(char *s, char *sp, int ip, double dp) {
   }
   if (0 == strcmp(s, "dbase:collapse_mask")) {
     _collapse_mask = ip;
+    return;
+  }
+  if (0 == strcmp(s, "dbase:restart")) {
+    _restart = ip;
     return;
   }
   if (0 == strcmp(s, "dbase:grptol")) {

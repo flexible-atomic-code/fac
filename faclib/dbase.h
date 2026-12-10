@@ -565,6 +565,8 @@ typedef struct _LEVGRP_ {
  * into a working directory, and compile and link dbase.c against the
  * custom code using these functions.
  */
+int SkipBlock(int t);
+int NBlocksInFile(int t);
 void         *ReallocNew(void *p, int s);
 int CompIdxRecord(const void *r1, const void *r2);
 int ReadFHeader(TFILE *f, F_HEADER *fh, int *swp);
@@ -638,6 +640,19 @@ int WriteDRHeader(TFILE *f, DR_HEADER *h);
 int WriteROHeader(TFILE *f, RO_HEADER *h);
 int WriteCXHeader(TFILE *f, CX_HEADER *h);
 int WriteRCHeader(TFILE *f, RC_HEADER *h);
+int SkipTRBlocks(TFILE *f, int ns, int swp);
+int SkipCEBlocks(TFILE *f, int ns, int swp);
+int SkipRRBlocks(TFILE *f, int ns, int swp);
+int SkipAIBlocks(TFILE *f, int ns, int swp);
+int SkipCIBlocks(TFILE *f, int ns, int swp);
+int SkipAIMBlocks(TFILE *f, int ns, int swp);
+int SkipCIMBlocks(TFILE *f, int ns, int swp);
+int SkipTRFBlocks(TFILE *f, int ns, int swp);
+int SkipCEFBlocks(TFILE *f, int ns, int swp);
+int SkipCXBlocks(TFILE *f, int ns, int swp);
+int SkipCEMFBlocks(TFILE *f, int ns, int swp);
+int SkipROBlocks(TFILE *f, int ns, int swp);
+int SkipCXBlocks(TFILE *f, int ns, int swp);
 int CheckEndian(F_HEADER *fh);
 void SwapEndian(char *p, int size);
 int SwapEndianFHeader(F_HEADER *h);

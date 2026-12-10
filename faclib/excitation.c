@@ -3918,6 +3918,10 @@ int SaveExcitation(int nlow, int *low, int nup, int *up, int msub, char *fn) {
 	continue;
       }
     }
+    if (SkipBlock(fhdr.type)) {
+      e0 = e1;
+      continue;
+    }
     if (!te_set) {
       if (auta) {
 	SetCETEGrid(-1, 0.5*(emax+emin), emax);
@@ -4370,6 +4374,10 @@ int SaveExcitationEB(int nlow0, int *low0, int nup0, int *up0, char *fn) {
       e0 = e1;
       continue;
     }
+    if (SkipBlock(fhdr.type)) {
+      e0 = e1;
+      continue;
+    }
     if (!te_set) {
       e = emax/emin;  
       if (e < 1.001) {
@@ -4630,6 +4638,10 @@ int SaveExcitationEBD(int nlow0, int *low0, int nup0, int *up0, char *fn) {
       }
     }
     if (m == 0) {
+      e0 = e1;
+      continue;
+    }
+    if (SkipBlock(fhdr.type)) {
       e0 = e1;
       continue;
     }

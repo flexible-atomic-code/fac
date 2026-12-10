@@ -947,7 +947,7 @@ void SetOrbMap(int k, int n0, int n1) {
 
 int RestorePotential(char *fn) {
   BFILE *f;
-  int n, i, k;
+  int n, i, k, ng;
   
   POTENTIAL *p = potential;
 
@@ -1010,6 +1010,27 @@ int RestorePotential(char *fn) {
   AllocWorkSpace(maxrp);
   n = BFileRead(p->dws, sizeof(double), p->nws, f);
   p->atom = GetAtomicNucleus();
+
+  CONFIG *cfg;
+  double e, d;
+  ng = GetNumGroups();
+  if (ng > 0) {
+    while (1) {
+      n = BFileRead(&k, sizeof(int), 1, f);
+      if (n != 1) break;
+      n = BFileRead(&i, sizeof(int), 1, f);
+      if (n != 1) break;
+      cfg = GetConfigFromGroup(k, i);
+      if (cfg == NULL) continue;
+      n = BFileRead(&e, sizeof(double), 1, f);
+      if (n != 1) break;
+      n = BFileRead(&d, sizeof(double), 1, f);
+      if (n != 1) break;
+      cfg->energy = e;
+      cfg->delta = d;
+    }
+  }
+      
   BFileClose(f);
   ReinitRadial(2);
   ClearOrbitalTable(0);
@@ -1017,6 +1038,7 @@ int RestorePotential(char *fn) {
   SetReferencePotential(hpotential, p, 1);
   SetReferencePotential(rpotential, p, 0);
   CopyPotentialOMP(0);
+
   return 0;
 }
 
@@ -1075,7 +1097,7 @@ void SetReferencePotential(POTENTIAL *h, POTENTIAL *p, int hlike) {
 
 int SavePotential(char *fn) {
   FILE *f;
-  int n, i;
+  int n, i, k, ng;
   POTENTIAL *p = potential;
 
   if (MyRankMPI() != 0) return 0;
@@ -1136,6 +1158,21 @@ int SavePotential(char *fn) {
   n = fwrite(&p->ips, sizeof(int), 1, f);
   n = fwrite(&p->sturm_idx, sizeof(double), 1, f);
   n = fwrite(p->dws, sizeof(double), p->nws, f);
+
+  CONFIG_GROUP *g;
+  CONFIG *cfg;
+  ng = GetNumGroups();
+  for (k = 0; k < ng; k++) {
+    g = GetGroup(k);
+    for (i = 0; i < g->n_cfgs; i++) {
+      cfg = (CONFIG *) ArrayGet(&(g->cfg_list), i);
+      n = fwrite(&k, sizeof(int), 1, f);
+      n = fwrite(&i, sizeof(int), 1, f);
+      n = fwrite(&(cfg->energy), sizeof(double), 1, f);
+      n = fwrite(&(cfg->delta), sizeof(double), 1, f);
+    }
+  }
+  
   fclose(f);
   return 0;
 }
