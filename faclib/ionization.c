@@ -2021,7 +2021,7 @@ int SaveIonization0(int nb, int *b, int nf, int *f, char *fn) {
   return 0;
 }
 
-int SaveIonization(int nlow, int *low, int nup, int *up, char *fn) {
+int SaveIonization1(int nlow, int *low, int nup, int *up, char *fn) {
   int i, r;
   
   if (!IsUTA() || _ci_uff < 0) {
@@ -2141,6 +2141,31 @@ int SaveIonization(int nlow, int *low, int nup, int *up, char *fn) {
   return r;
 }
     
+int SaveIonization(int nlow, int *low, int nup, int *up, char *fn) {
+  int nf0 = SortLevelUFS(nlow, low);
+  int nf1 = SortLevelUFS(nup, up);
+
+  int r;
+  if (nf0 > 0) {
+    if (nf1 > 0) {
+      r = SaveIonization1(nf0, low, nf1, up, fn);
+    }
+    if (nf1 < nup) {
+      r = SaveIonization1(nf0, low, nup-nf1, up+nf1, fn);
+    }
+  }
+  if (nf0 < nlow) {
+    if (nf1 > 0) {
+      r = SaveIonization1(nlow-nf0, low+nf0, nf1, up, fn);
+    }
+    if (nf1 < nup) {
+      r = SaveIonization1(nlow-nf0, low+nf0, nup-nf1, up+nf1, fn);
+    }
+  }
+  return r;
+}
+
+  
 double CIRadialQkMSub(int J0, int M0, int J1, int M1, int k0, int k1, 
 		      double e1, double e2, double e0) {
   ORBITAL *orb0, *orb1;

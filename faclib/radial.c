@@ -945,7 +945,7 @@ void SetOrbMap(int k, int n0, int n1) {
   }
 }
 
-int RestorePotential(char *fn) {
+int RestorePotential(char *fn, int ec) {
   BFILE *f;
   int n, i, k, ng;
   
@@ -1011,26 +1011,28 @@ int RestorePotential(char *fn) {
   n = BFileRead(p->dws, sizeof(double), p->nws, f);
   p->atom = GetAtomicNucleus();
 
-  CONFIG *cfg;
-  double e, d;
-  ng = GetNumGroups();
-  if (ng > 0) {
-    while (1) {
-      n = BFileRead(&k, sizeof(int), 1, f);
-      if (n != 1) break;
-      n = BFileRead(&i, sizeof(int), 1, f);
-      if (n != 1) break;
-      cfg = GetConfigFromGroup(k, i);
-      if (cfg == NULL) continue;
-      n = BFileRead(&e, sizeof(double), 1, f);
-      if (n != 1) break;
-      n = BFileRead(&d, sizeof(double), 1, f);
-      if (n != 1) break;
-      cfg->energy = e;
-      cfg->delta = d;
+  if (ec > 0) {
+    CONFIG *cfg;
+    double e, d;
+    ng = GetNumGroups();
+    if (ng > 0) {
+      while (1) {
+	n = BFileRead(&k, sizeof(int), 1, f);
+	if (n != 1) break;
+	n = BFileRead(&i, sizeof(int), 1, f);
+	if (n != 1) break;
+	cfg = GetConfigFromGroup(k, i);
+	if (cfg == NULL) continue;
+	n = BFileRead(&e, sizeof(double), 1, f);
+	if (n != 1) break;
+	n = BFileRead(&d, sizeof(double), 1, f);
+	if (n != 1) break;
+	cfg->energy = e;
+	cfg->delta = d;
+      }
     }
   }
-      
+  
   BFileClose(f);
   ReinitRadial(2);
   ClearOrbitalTable(0);
@@ -1095,7 +1097,7 @@ void SetReferencePotential(POTENTIAL *h, POTENTIAL *p, int hlike) {
   SetPotentialVT(h);
 }
 
-int SavePotential(char *fn) {
+int SavePotential(char *fn, int ec) {
   FILE *f;
   int n, i, k, ng;
   POTENTIAL *p = potential;
@@ -1159,17 +1161,19 @@ int SavePotential(char *fn) {
   n = fwrite(&p->sturm_idx, sizeof(double), 1, f);
   n = fwrite(p->dws, sizeof(double), p->nws, f);
 
-  CONFIG_GROUP *g;
-  CONFIG *cfg;
-  ng = GetNumGroups();
-  for (k = 0; k < ng; k++) {
-    g = GetGroup(k);
-    for (i = 0; i < g->n_cfgs; i++) {
-      cfg = (CONFIG *) ArrayGet(&(g->cfg_list), i);
-      n = fwrite(&k, sizeof(int), 1, f);
-      n = fwrite(&i, sizeof(int), 1, f);
-      n = fwrite(&(cfg->energy), sizeof(double), 1, f);
-      n = fwrite(&(cfg->delta), sizeof(double), 1, f);
+  if (ec > 0) {
+    CONFIG_GROUP *g;
+    CONFIG *cfg;
+    ng = GetNumGroups();
+    for (k = 0; k < ng; k++) {
+      g = GetGroup(k);
+      for (i = 0; i < g->n_cfgs; i++) {
+	cfg = (CONFIG *) ArrayGet(&(g->cfg_list), i);
+	n = fwrite(&k, sizeof(int), 1, f);
+	n = fwrite(&i, sizeof(int), 1, f);
+	n = fwrite(&(cfg->energy), sizeof(double), 1, f);
+	n = fwrite(&(cfg->delta), sizeof(double), 1, f);
+      }
     }
   }
   
@@ -3894,7 +3898,7 @@ int OptimizeILoop(AVERAGE_CONFIG *acfg, int iter, int miter,
 	sprintf(ifn, "iter%d.pot", iter);
 	GetPotential(ifn, 0);
 	sprintf(ifn, "iter%d.bpt", iter);
-	SavePotential(ifn);
+	SavePotential(ifn, 1);
 	//sprintf(ifn, "iter%d.wfn", iter);
 	//WaveFuncTableOrb(ifn, GetOrbital(OrbitalIndex(2, -1, 0.0)));
       }
@@ -4839,7 +4843,7 @@ void AverageAtom(char *pref, int m, double d0, double t, double ztol) {
   sprintf(sfn, "%s.dos", pref);
   GetPotential(pfn, 0);
   sprintf(pfn, "%s.bpt", pref);
-  SavePotential(pfn);
+  SavePotential(pfn, 0);
   FILE *f;
   f = fopen(dfn, "w");
   if (f == NULL) {
@@ -5620,7 +5624,7 @@ int SolveDirac(ORBITAL *orb) {
     //*ix =0;
     average_config.n_shells = -average_config.n_shells;
     GetPotential("error.pot", 0);
-    SavePotential("error.bpt");
+    SavePotential("error.bpt", 1);
     if (err < -1 && orb->wfun != NULL) {
       orb->isol=10;
       orb->ilast = potential->maxrp-1;
@@ -6407,7 +6411,7 @@ int ConfigEnergy(int m, int mr, int ng, int *kg) {
       if (md == 0) {
 	if (_config_energy_psr == 2) {
 	  sprintf(pfn, "%s%s.pot", _config_energy_pfn, sid);
-	  if (RestorePotential(pfn) < 0) {
+	  if (RestorePotential(pfn, 0) < 0) {
 	    ReinitRadial(1);
 	    ClearOrbitalTable(0);
 	    continue;
@@ -6426,7 +6430,7 @@ int ConfigEnergy(int m, int mr, int ng, int *kg) {
 	  if (mr > 0) RefineRadial(mr, 0, 0, -1);
 	  if (_config_energy_psr == 1) {
 	    sprintf(pfn, "%s%s.pot", _config_energy_pfn, sid);
-	    SavePotential(pfn);
+	    SavePotential(pfn, 0);
 	  }
 	}
       }
@@ -6436,7 +6440,7 @@ int ConfigEnergy(int m, int mr, int ng, int *kg) {
 	  if (md > 0) {
 	    if (_config_energy_psr == 2) {
 	      sprintf(pfn, "%s%s%d.pot", _config_energy_pfn, g->name, i);
-	      if (RestorePotential(pfn) < 0) {
+	      if (RestorePotential(pfn, 0) < 0) {
 		ReinitRadial(1);
 		ClearOrbitalTable(0);
 		continue;
@@ -6450,7 +6454,7 @@ int ConfigEnergy(int m, int mr, int ng, int *kg) {
 	      if (mr > 0) RefineRadial(mr, 0, 0, -1);
 	      if (_config_energy_psr == 1) {
 		sprintf(pfn, "%s%s%d.pot", _config_energy_pfn, g->name, i);
-		SavePotential(pfn);
+		SavePotential(pfn, 0);
 	      }
 	    }
 	  }

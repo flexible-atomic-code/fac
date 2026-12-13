@@ -135,7 +135,7 @@ int CollisionStrengthUTA0(double *qkc, double *e, double *bethe0,
 			  int kg0, int kg1, int kc0, int kc1,
 			  int p1, int p2);
 int CollisionStrengthUTA(double *qkt, double *params, double *e, double *bethe,
-			 int lower, int upper, int *tyo);
+			 int lower, int upper, int lower0, int *tyo);
 int CollisionStrength(double *s, double *p, double *e, double *bethe,
 		      int lower, int upper, int msub);
 void ProcessCECache(int msub, int iuta, TFILE *f);

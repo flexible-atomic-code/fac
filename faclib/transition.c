@@ -1612,29 +1612,10 @@ int SaveTransition1(int nlow, int *low, int nup, int *up,
   
   return 0;
 }
-   
-int SaveTransition(int nlow, int *low, int nup, int *up,
-		   char *fn, int m) {
-  int n, *alev, i, r;  
-  n = 0;
-  if (nlow == 0 || nup == 0) {
-    n = GetNumLevels();
-    if (n <= 0) return -1;
-    alev = malloc(sizeof(int)*n);
-    if (!alev) return -1;
-    
-    for (i = 0; i < n; i++) alev[i] = i;
-
-    if (nlow == 0) {
-      nlow = n; 
-      low = alev;
-    }
-    if (nup == 0) {
-      nup = n;
-      up = alev;
-    }
-  }
-  if (nlow <= 0 || nup <= 0) return -1;
+  
+int SaveTransition2(int nlow, int *low, int nup, int *up,
+		    char *fn, int m) {
+  int i, r;
   
   if (!IsUTA()) {
     r = SaveTransition1(nlow, low, nup, up, fn, m);
@@ -1692,7 +1673,6 @@ int SaveTransition(int nlow, int *low, int nup, int *up,
       _nuf_tr = _ufmax-_ufmin+1;
       _nuu_tr = _uumax-_uumin+1;
       _ufuu_tr = malloc(sizeof(TR_UTA)*_nuf_tr*_nuu_tr);
-      int i;
       for (i = 0; i < _nuf_tr*_nuu_tr; i++) {
 	_ufuu_tr[i].strength = 0;
 	_ufuu_tr[i].energy = 0;
@@ -1714,13 +1694,62 @@ int SaveTransition(int nlow, int *low, int nup, int *up,
       _ufuu_tr = NULL;
     }
   }
-  if (n > 0) free(alev);
 
   ReinitRadial(1);
 
   return r;
 }
  
+int SaveTransition(int nlow, int *low, int nup, int *up,
+		   char *fn, int m) {
+  int i, n, *alev, r;
+  
+  n = 0;
+  if (nlow == 0 || nup == 0) {
+    n = GetNumLevels();
+    if (n <= 0) return -1;
+    alev = malloc(sizeof(int)*n);
+    if (!alev) return -1;
+    
+    for (i = 0; i < n; i++) alev[i] = i;
+
+    if (nlow == 0) {
+      nlow = n; 
+      low = alev;
+    }
+    if (nup == 0) {
+      nup = n;
+      up = alev;
+    }
+  }
+  if (nlow <= 0 || nup <= 0) return -1;
+
+  int nf0 = SortLevelUFS(nlow, low);
+  int nf1 = nf0;
+  if (low != up) {
+    nf1 = SortLevelUFS(nup, up);
+  }
+  
+  if (nf0 > 0) {
+    if (nf1 > 0) {
+      r = SaveTransition2(nf0, low, nf1, up, fn, m);
+    }
+    if (nf1 < nup) {
+      r = SaveTransition2(nf0, low, nup-nf1, up+nf1, fn, m);
+    }
+  }
+  if (nf0 < nlow) {
+    if (nf1 > 0) {
+      r = SaveTransition2(nlow-nf0, low+nf0, nf1, up, fn, m);
+    }
+    if (nf1 < nup) {
+      r = SaveTransition2(nlow-nf0, low+nf0, nup-nf1, up+nf1, fn, m);
+    }
+  }
+  if (n > 0) free(alev);
+  return r;
+}
+
 int GetLowUpEB(int *nlow, int **low, int *nup, int **up, 
 	       int nlow0, int *low0, int nup0, int *up0) {  
   int i, j, ilev, mlev, n;

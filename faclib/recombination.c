@@ -3688,8 +3688,8 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
   return 0;
 }
 
-int SaveRecRR(int nlow, int *low, int nup, int *up, 
-	      char *fn, int m0) {
+int SaveRecRR1(int nlow, int *low, int nup, int *up, 
+	       char *fn, int m0) {
   int i, r;
 
   if (!IsUTA() || _rr_uff < 0) {
@@ -3809,6 +3809,32 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
   return r;
 }
   
+int SaveRecRR(int nlow, int *low, int nup, int *up, 
+	      char *fn, int m0) {
+  
+  int nf0 = SortLevelUFS(nlow, low);
+  int nf1 = SortLevelUFS(nup, up);
+
+  int r;
+  if (nf0 > 0) {
+    if (nf1 > 0) {
+      r = SaveRecRR1(nf0, low, nf1, up, fn, m0);
+    }
+    if (nf1 < nup) {
+      r = SaveRecRR1(nf0, low, nup-nf1, up+nf1, fn, m0);
+    }
+  }
+  if (nf0 < nlow) {
+    if (nf1 > 0) {
+      r = SaveRecRR1(nlow-nf0, low+nf0, nf1, up, fn, m0);
+    }
+    if (nf1 < nup) {
+      r = SaveRecRR1(nlow-nf0, low+nf0, nup-nf1, up+nf1, fn, m0);
+    }
+  }
+  return r;
+}
+
 int SaveAI0(int nlow, int *low, int nup, int *up, char *fn, 
 	    double eref, int msub) {
 #ifdef PERFORM_STATISTICS
@@ -4163,8 +4189,8 @@ int SaveAI0(int nlow, int *low, int nup, int *up, char *fn,
   return 0;
 }
 
-int SaveAI(int nlow, int *low, int nup, int *up, char *fn, 
-	   double eref, int msub) {
+int SaveAI1(int nlow, int *low, int nup, int *up, char *fn, 
+	    double eref, int msub) {
   int i, r;
   
   if (!IsUTA() || _ai_uff < 0 || msub > 0) {
@@ -4244,6 +4270,31 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
   _fu_uai = NULL;
   _uf_uai = NULL;
   
+  return r;
+}
+
+int SaveAI(int nlow, int *low, int nup, int *up, char *fn, 
+	   double eref, int msub) {
+  int nf0 = SortLevelUFS(nlow, low);
+  int nf1 = SortLevelUFS(nup, up);
+
+  int r;
+  if (nf0 > 0) {
+    if (nf1 > 0) {
+      r = SaveAI1(nf0, low, nf1, up, fn, eref, msub);
+    }
+    if (nf1 < nup) {
+      r = SaveAI1(nf0, low, nup-nf1, up+nf1, fn, eref, msub);
+    }
+  }
+  if (nf0 < nlow) {
+    if (nf1 > 0) {
+      r = SaveAI1(nlow-nf0, low+nf0, nf1, up, fn, eref, msub);
+    }
+    if (nf1 < nup) {
+      r = SaveAI1(nlow-nf0, low+nf0, nup-nf1, up+nf1, fn, eref, msub);
+    }
+  }
   return r;
 }
 
