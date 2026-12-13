@@ -1022,29 +1022,58 @@ def read_ri(df):
             if len(x) < 3:
                 continue
             if x[0] == 'zbar':
-                r['nt'] = float(x[2])
-                r['zb'] = float(x[3])
+                r['te'] = float(x[2])
+                r['ne'] = float(x[3])
+                r['nt'] = float(x[4])
+                r['zb'] = float(x[5])
+                r['za'] = int(x[6])
+                r['k0'] = int(x[7])
+                r['k1'] = int(x[8])
             elif x[0] == '0':
-                r['ni'] = array([float(a) for a in x[1:]])
+                r['ni'] = np.array([float(a) for a in x[1:]])
             else:
                 n = int(x[1])
                 if n == 0:
-                    r['t'+x[0]] = array([float(a) for a in x[2:]])
+                    r['t'+x[0]] = np.array([float(a) for a in x[2:]])
                     r['n'+x[0]] = []
                     r['nx'] = []
                 else:
                     r['nx'].append(int(x[1]))
                     r['n'+x[0]].append(array([float(a) for a in x[2:]]))
-    r['nci'] = array(r['nci'])
-    r['n3r'] = array(r['n3r'])
-    r['nai'] = array(r['nai'])
-    r['nrr'] = array(r['nrr'])
-    r['ndc'] = array(r['ndc'])
-    r['nion'] = array(r['nion'])
-    r['nrec'] = array(r['nrec'])
-    r['nrion'] = array(r['nrion'])
-    r['nrrec'] = array(r['nrrec'])
-    r['nx'] = array(r['nx'])
+    r['nci'] = np.array(r['nci'])
+    r['n3r'] = np.array(r['n3r'])
+    r['nai'] = np.array(r['nai'])
+    r['nrr'] = np.array(r['nrr'])
+    r['ndc'] = np.array(r['ndc'])
+    r['nion'] = np.array(r['nion'])
+    r['nrec'] = np.array(r['nrec'])
+    r['nrion'] = np.array(r['nrion'])
+    r['nrrec'] = np.array(r['nrrec'])
+    r['nx'] = np.array(r['nx'])
+    r['ks'] = np.arange(r['k0'], r['k1']+1)
+    nn = len(r['nx'])
+    nk = len(r['ks'])
+    nni = np.zeros((nn,nk))
+    nni[:,-1] = 1.0
+    nzb = np.zeros(nn)
+    for i in range(nk-2,1,-1):
+        ri = np.cumsum(r['nrion'][:,i])
+        rr = np.cumsum(r['nrrec'][:,i])
+        w = np.where(rr > 0)[0]
+        nni[w,i] = nni[w,i+1]*ri[w]/rr[w]
+    for i in range(nn):
+        nni[i] = nni[i]/np.sum(nni[i])
+        nzb[i] = np.sum(nni[i]*(r['za']-r['ks']))
+    r['nni'] = nni
+    r['nzb'] = nzb
+    nzk = (nzb[-1]-nzb[-3])/(r['nx'][-1]-r['nx'][-3])
+    ipd = jsp(r['ne']/1e24, r['te'], r['zb'], r['zb'])
+    nmx = (int)(sqrt(r['zb']**2*const.Ryd_eV/ipd))
+    xzb = nzb[-1] + (nmx-r['nx'][-1])*nzk
+    r['nmx'] = nmx
+    r['nzk'] = nzk
+    r['xzb'] = xzb
+    
     return r
 
 def read_rr(filename):
