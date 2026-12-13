@@ -1656,6 +1656,11 @@ int SaveTransition(int nlow, int *low, int nup, int *up,
       nufu1 = GetULevelIndices(nup, up, &ufu1, &nuf1, &nuu1,
 			       &ufmin1, &ufmax1, &uumin1, &uumax1);
     }
+    if (nuf0*nuu0 == 0 || nuf1*nuu1 == 0) {
+      if (SkipBlock(DB_TR)) {
+	return 0;
+      }
+    }
     if (nuf0 > 0 && nuf1 > 0) {
       r = SaveTransition1(nuf0, ufu0, nuf1, ufu1, NULL, m);
     }

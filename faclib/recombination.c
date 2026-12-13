@@ -85,6 +85,8 @@ static struct {
 		RECNMAX, RECLMAX, RECLMAX,
 		0, 0, {0, RECLMAX}};
 
+static int _ai_uff = 0;
+static int _rr_uff = 0;
 static double _ai_cut = AICUT;
 static double _rr_cut = RRCUT;
 static int _asym_ci = 1;
@@ -95,6 +97,25 @@ int n_complex = 0;
 
 static int maxaicache = MAXAICACHE;
 static AICACHE aicache = {0, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+
+static int _ufmin0 = 0;
+static int _ufmax0 = -1;
+static int _ufmin1 = 0;
+static int _ufmax1 = -1;
+static int _uumin0 = 0;
+static int _uumax0 = -1;
+static int _uumin1 = 0;
+static int _uumax1 = -1;
+static int _nuf0 = 0;
+static int _nuf1 = 0;
+static int _nuu0 = 0;
+static int _nuu1 = 0;
+static double *_ff_uai = NULL;
+static double *_fu_uai = NULL;
+static double *_uf_uai = NULL;
+static RR_RECORD *_ff_urr = NULL;
+static RR_RECORD *_fu_urr = NULL;
+static RR_RECORD *_uf_urr = NULL;
 
 void SetMaxAICache(int n) {
   if (n > 0) {
@@ -1430,12 +1451,13 @@ int BoundFreeOSUTA0(int m0, int kgf, int kgb, int kcf, int kcb,
 }
 
 int BoundFreeOSUTA(double *rqu, double *rqc, double *eb, 
-		   int rec, int f, int m0) {
-  SYMMETRY *sym;
-  STATE *s;
-  CONFIG *cfg;
+		   int rec, int f, int m0, int *kbo, int *qbo) {
+  SYMMETRY *sym, *symf;
+  STATE *s, *sf;
+  CONFIG *cfg, *cfgf;
   LEVEL *lev1, *lev2;
-  int t, j, p;
+  RR_RECORD *rr;
+  int t, j, p, q, pf, jf;
   int k1, q1, ns, ie;
   ORBITAL *orb;
   double a, eb0, wb, wm;
@@ -1444,16 +1466,52 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
   int nkl, nq, k, r;
   int klb, jb, kb, qb;
   int kg0, kg1, kc0, kc1;
+  int iuf, iuu, u;
   
   lev1 = GetLevel(rec);
   lev2 = GetLevel(f);
   if (lev1->n_basis > 0 && lev2->n_basis > 0) {
-    return BoundFreeOS(rqu, rqc, eb, rec, f, m0);
+    if (_rr_uff <= 0) {
+      return BoundFreeOS(rqu, rqc, eb, rec, f, m0);
+    }
   }
   *eb = (lev2->energy - lev1->energy);
   if (*eb <= 0.0) return -1;
-    
-  if (lev1->n_basis == 0 && lev2->n_basis == 0) {
+
+  if (lev1->n_basis > 0 && lev2->n_basis > 0) {
+    sym = GetSymmetry(lev1->pj);
+    DecodePJ(lev1->pj, &p, &j);
+    symf = GetSymmetry(lev2->pj);
+    DecodePJ(lev2->pj, &pf, &jf);
+    wm = 0;
+    for (ie = 0; ie < n_egrid; ie++) tq[ie] = 0.0;
+    for (t = 0; t < lev1->n_basis; t++) {
+      s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
+      cfg = GetConfig(s);
+      for (q = 0; q < lev2->n_basis; q++) {
+	sf = (STATE *) ArrayGet(&(symf->states), lev2->basis[q]);
+	cfgf = GetConfig(sf);
+	iuf = cfg->iulev - _ufmin0;
+	iuu = cfgf->iulev - _ufmin1;
+	u = iuu*_nuf0 + iuf;
+	rr = &_ff_urr[u];
+	if (rr->strength == NULL) continue;
+	k1 = rr->b;
+	q1 = rr->f;
+	wb = lev1->mixing[t]*lev1->mixing[t];
+	wb *= lev2->mixing[q]*lev2->mixing[q];
+	wb *= (j+1.0)*(jf+1.0)/fabs(cfg->sweight*cfgf->sweight);
+	if (wb > wm) {
+	  wm = wb;
+	  kb = k1;
+	  qb = q1;
+	}
+	for (ie = 0; ie < n_egrid; ie++) {
+	  tq[ie] += wb*rr->strength[ie];
+	}
+      }
+    }
+  } else if (lev1->n_basis == 0 && lev2->n_basis == 0) {
     r = BoundFreeOSUTA0(m0, lev2->iham, lev1->iham, lev2->pb, lev1->pb,
 			*eb, rq, &kb, &qb);    
     if (r < 0) return -1;
@@ -1461,7 +1519,7 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
     for (ie = 0; ie < n_egrid; ie++) {
       tq[ie] = rq[ie]*wb;
     }
-  } else if (lev1->n_basis > 0) {
+  } else if (_rr_uff < 0 && lev1->n_basis > 0) {
     sym = GetSymmetry(lev1->pj);
     DecodePJ(lev1->pj, &p, &j);
     wm = 0;
@@ -1492,7 +1550,7 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
 	tq[ie] += wb*rq[ie];
       }
     }
-  } else if (lev2->n_basis > 0) {
+  } else if (_rr_uff < 0 && lev2->n_basis > 0) {
     sym = GetSymmetry(lev2->pj);
     DecodePJ(lev2->pj, &p, &j);
     wm = 0;
@@ -1514,7 +1572,6 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
 	kc1 = lev1->pb;
       }
       if (r < 0) continue;
-      orb = GetOrbital(k1);
       wb = (lev1->ilev+1.0)*q1*lev2->mixing[t]*lev2->mixing[t];
       wb *= (j+1.0)/fabs(cfg->sweight);
       if (wb > wm) {
@@ -1526,45 +1583,106 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
 	tq[ie] += wb*rq[ie];
       }
     }
+  } else if (lev1->n_basis > 0) {
+    sym = GetSymmetry(lev1->pj);
+    DecodePJ(lev1->pj, &p, &j);
+    wm = 0;
+    for (ie = 0; ie < n_egrid; ie++) tq[ie] = 0.0;
+    for (t = 0; t < lev1->n_basis; t++) {
+      s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
+      cfg = GetConfig(s);
+      iuf = cfg->iulev - _ufmin0;
+      iuu = f - _uumin1;
+      u = iuu*_nuf0 + iuf;
+      rr = &_fu_urr[u];
+      if (rr->strength == NULL) continue;
+      k1 = rr->b;
+      q1 = rr->f;
+      wb = lev1->mixing[t]*lev1->mixing[t];
+      wb *= (j+1.0)/fabs(cfg->sweight);
+      if (wb > wm) {
+	wm = wb;
+	kb = k1;
+	qb = q1;
+      }
+      for (ie = 0; ie < n_egrid; ie++) {
+	tq[ie] += wb*rr->strength[ie];
+      }
+    }
+  } else if (lev2->n_basis > 0) {
+    sym = GetSymmetry(lev2->pj);
+    DecodePJ(lev2->pj, &p, &j);
+    wm = 0;
+    for (ie = 0; ie < n_egrid; ie++) tq[ie] = 0.0;
+    for (t = 0; t < lev2->n_basis; t++) {
+      s = (STATE *) ArrayGet(&(sym->states), lev2->basis[t]);
+      cfg = GetConfig(s);
+      iuf = cfg->iulev - _ufmin1;
+      iuu = rec - _uumin0;
+      u = iuu*_nuf1 + iuf;
+      rr = &_uf_urr[u];
+      if (rr->strength == NULL) continue;
+      k1 = rr->b;
+      q1 = rr->f;
+      wb = lev2->mixing[t]*lev2->mixing[t];
+      wb *= (j+1.0)/fabs(cfg->sweight);
+      if (wb > wm) {
+	wm = wb;
+	kb = k1;
+	qb = q1;
+      }
+      for (ie = 0; ie < n_egrid; ie++) {
+	tq[ie] += wb*rr->strength[ie];
+      }
+    }
   }
+
   a = 0.0;
   for (ie = 0; ie < n_egrid; ie++) a += tq[ie];
   if (a < 1e-31) return -1;
-  
+
   orb = GetOrbital(kb);
   eb0 = -orb->energy;
   GetJLFromKappa(orb->kappa, &jb, &klb);
   klb /= 2;
   nq = orb->n;
   nkl = klb;
-  if (qk_mode == QK_FIT) {
-    BoundFreeOSFit(rqu, rqc, tq, nq, nkl, *eb, eb0);
-  } else {
-    for (ie = 0; ie < n_egrid; ie++) {
-      if (uta_tegrid) {
-	a = (*eb)*(1+egrid[ie]);
-      } else {
-	a = (*eb) + egrid[ie];
-      }
-      tq[ie] *= a;
-    }
-    if (qk_mode == QK_INTERPOLATE) {
-      for (ie = 0; ie < n_egrid; ie++) {
-	tq[ie] = log(tq[ie]);
-      }
-      k = 3;
-      UVIP3P(k, n_egrid, log_egrid, tq, n_usr, log_usr, rqu);
-      for (ie = 0; ie < n_usr; ie++) {
-	rqu[ie] = exp(rqu[ie]);
-      }
+  if (rec >= 0 && f >= 0) {
+    if (qk_mode == QK_FIT) {
+      BoundFreeOSFit(rqu, rqc, tq, nq, nkl, *eb, eb0);
     } else {
-      for (ie = 0; ie < n_usr; ie++) {
-	rqu[ie] = tq[ie];
+      for (ie = 0; ie < n_egrid; ie++) {
+	if (uta_tegrid) {
+	  a = (*eb)*(1+egrid[ie]);
+	} else {
+	  a = (*eb) + egrid[ie];
+	}
+	tq[ie] *= a;
+      }
+      if (qk_mode == QK_INTERPOLATE) {
+	for (ie = 0; ie < n_egrid; ie++) {
+	  tq[ie] = log(tq[ie]);
+	}
+	k = 3;
+	UVIP3P(k, n_egrid, log_egrid, tq, n_usr, log_usr, rqu);
+	for (ie = 0; ie < n_usr; ie++) {
+	  rqu[ie] = exp(rqu[ie]);
+	}
+      } else {
+	for (ie = 0; ie < n_usr; ie++) {
+	  rqu[ie] = tq[ie];
+	}
       }
     }
-  }      
+  } else {
+    for (ie = 0; ie < n_usr; ie++) {
+      rqu[ie] = tq[ie];
+    }
+  }
 
-  return nq*1000+nkl;
+  *kbo = kb;
+  *qbo = qb;
+  return nq*1000 + nkl;
 }
     
 int RecOccupation(int **nk, double **nq, double **dn,
@@ -2173,74 +2291,142 @@ int AutoionizeRateUTA0(double *rate, double *e,
 
 int AutoionizeRateUTA(double *rate, double *e, int rec, int f) {
   LEVEL *lev1, *lev2;
-  SYMMETRY *sym;
-  STATE *s;
-  CONFIG *c;
-  int t, j, p, r;
-  double wb, rq;
-  int kg0, kg1, kc0, kc1;
+  SYMMETRY *sym, *symf;
+  STATE *s, *sf;
+  CONFIG *c, *cf;
+  int t, q, j, p, r, pf, jf;
+  double wb, rq, e0;
+  int kg0, kg1, kc0, kc1, iuf, iuu, u;
 
   *rate = 0.0;
   lev1 = GetLevel(rec);
   lev2 = GetLevel(f);
 
   if (lev1->n_basis > 0 && lev2->n_basis > 0) {
-    return AutoionizeRate(rate, e, rec, f, 0);
+    if (IsUTA() && _ai_uff > 0) {
+      sym = GetSymmetry(lev1->pj);
+      DecodePJ(lev1->pj, &p, &j);
+      symf = GetSymmetry(lev2->pj);
+      DecodePJ(lev2->pj, &pf, &jf);
+      for (t = 0; t < lev1->n_basis; t++) {
+	s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
+	c = GetConfig(s);
+	for (q = 0; q < lev2->n_basis; q++) {
+	  sf = (STATE *) ArrayGet(&(symf->states), lev2->basis[q]);
+	  cf = GetConfig(sf);
+	  e0 = GetULevel(c->iulev)->energy - GetULevel(cf->iulev)->energy;
+	  if (e0 > 0) {
+	    iuf = c->iulev - _ufmin0;
+	    iuu = cf->iulev - _ufmin1;
+	    u = iuu*_nuf0 + iuf;
+	    rq = _ff_uai[u];
+	    rq *= sqrt(e0/(*e));
+	    wb = lev1->mixing[t]*lev1->mixing[t];
+	    wb *= lev2->mixing[q]*lev2->mixing[q];
+	    wb *= (jf+1.0)/fabs(cf->sweight);
+	    *rate += wb*rq;
+	  }
+	}
+      }
+      return 0;
+    } else {
+      return AutoionizeRate(rate, e, rec, f, 0);
+    }
   }
 
   if (lev1->n_basis == 0 && lev2->n_basis == 0) {
     r = AutoionizeRateUTA0(rate, e, lev2->iham, lev1->iham,
 			   lev2->pb, lev1->pb);
     return r;
-  } else if (lev1->n_basis > 0) {
-    sym = GetSymmetry(lev1->pj);
-    DecodePJ(lev1->pj, &p, &j);
-    kg0 = -1;
-    kg1 = -1;
-    kc0 = -1;
-    kc1 = -1;
-    for (t = 0; t < lev1->n_basis; t++) {
-      s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
-      rq = 0.0;
-      if (kg0 != lev2->iham || kg1 != s->kgroup ||
-	  kc0 != lev2->pb || kc1 != s->kcfg) {
-	r = AutoionizeRateUTA0(&rq, e, lev2->iham, s->kgroup,
-			       lev2->pb, s->kcfg);
-	kg0 = lev2->iham;
-	kg1 = s->kgroup;
-	kc0 = lev2->pb;
-	kc1 = s->kcfg;
+  }
+  if (_ai_uff < 0) {
+    if (lev1->n_basis > 0) {
+      sym = GetSymmetry(lev1->pj);
+      DecodePJ(lev1->pj, &p, &j);
+      if (_ai_uff < 0) {
+	kg0 = -1;
+	kg1 = -1;
+	kc0 = -1;
+	kc1 = -1;
       }
-      if (r < 0) continue;
-      c = GetConfig(s);
-      wb = lev1->mixing[t]*lev1->mixing[t];
-      wb *= (j+1.0)/fabs(c->sweight);
-      *rate += wb*rq;
+      for (t = 0; t < lev1->n_basis; t++) {
+	s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
+	rq = 0.0;
+	if (kg0 != lev2->iham || kg1 != s->kgroup ||
+	    kc0 != lev2->pb || kc1 != s->kcfg) {
+	  r = AutoionizeRateUTA0(&rq, e, lev2->iham, s->kgroup,
+				 lev2->pb, s->kcfg);
+	  kg0 = lev2->iham;
+	  kg1 = s->kgroup;
+	  kc0 = lev2->pb;
+	  kc1 = s->kcfg;
+	}
+	c = GetConfig(s);
+	wb = lev1->mixing[t]*lev1->mixing[t];
+	*rate += wb*rq;
+      }
+    } else if (lev2->n_basis > 0) {
+      sym = GetSymmetry(lev2->pj);
+      DecodePJ(lev2->pj, &p, &j);
+      kg0 = -1;
+      kg1 = -1;
+      kc0 = -1;
+      kc1 = -1;
+      for (t = 0; t < lev2->n_basis; t++) {
+	s = (STATE *) ArrayGet(&(sym->states), lev2->basis[t]);
+	rq = 0.0;
+	if (kg0 != s->kgroup || kg1 != lev1->iham ||
+	    kc0 != s->kcfg || kc1 != lev1->pb) {
+	  r = AutoionizeRateUTA0(&rq, e, s->kgroup, lev1->iham,
+				 s->kcfg, lev1->pb);
+	  kg0 = s->kgroup;
+	  kg1 = lev1->iham;
+	  kc0 = s->kcfg;
+	  kc1 = lev1->pb;
+	}
+	if (r < 0) continue;
+	c = GetConfig(s);
+	wb = lev2->mixing[t]*lev2->mixing[t];
+	wb *= (j+1.0)/fabs(c->sweight);
+	*rate += wb*rq;
+      }
     }
-  } else if (lev2->n_basis > 0) {
-    sym = GetSymmetry(lev2->pj);
-    DecodePJ(lev2->pj, &p, &j);
-    kg0 = -1;
-    kg1 = -1;
-    kc0 = -1;
-    kc1 = -1;
-    for (t = 0; t < lev2->n_basis; t++) {
-      s = (STATE *) ArrayGet(&(sym->states), lev2->basis[t]);
-      rq = 0.0;
-      if (kg0 != s->kgroup || kg1 != lev1->iham ||
-	  kc0 != s->kcfg || kc1 != lev1->pb) {
-	r = AutoionizeRateUTA0(&rq, e, s->kgroup, lev1->iham,
-			       s->kcfg, lev1->pb);
-	kg0 = s->kgroup;
-	kg1 = lev1->iham;
-	kc0 = s->kcfg;
-	kc1 = lev1->pb;
+  } else {
+    if (lev1->n_basis > 0) {
+      sym = GetSymmetry(lev1->pj);
+      DecodePJ(lev1->pj, &p, &j);
+      for (t = 0; t < lev1->n_basis; t++) {
+	s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
+	c = GetConfig(s);
+	e0 = GetULevel(c->iulev)->energy - lev2->energy;
+	if (e0 > 0) {
+	  iuf = c->iulev - _ufmin0;
+	  iuu = f - _uumin1;      
+	  u = iuu*_nuf0 + iuf;
+	  rq = _fu_uai[u];
+	  rq *= sqrt(e0/(*e));
+	  wb = lev1->mixing[t]*lev1->mixing[t];
+	  *rate += wb*rq;
+	}
       }
-      if (r < 0) continue;
-      c = GetConfig(s);
-      wb = lev2->mixing[t]*lev2->mixing[t];
-      wb *= (j+1.0)/fabs(c->sweight);
-      *rate += wb*rq;
+    } else if (lev2->n_basis > 0) {
+      sym = GetSymmetry(lev2->pj);
+      DecodePJ(lev2->pj, &p, &j);
+      for (t = 0; t < lev2->n_basis; t++) {
+	s = (STATE *) ArrayGet(&(sym->states), lev2->basis[t]);
+	c = GetConfig(s);
+	e0 = lev1->energy - GetULevel(c->iulev)->energy;
+	if (e0 > 0) {
+	  iuf = c->iulev - _ufmin1;
+	  iuu = rec - _uumin0;
+	  u = iuu*_nuf1 + iuf;
+	  rq = _uf_uai[u];
+	  rq *= sqrt(e0/(*e));
+	  wb = lev2->mixing[t]*lev2->mixing[t];
+	  wb *= (j+1.0)/fabs(c->sweight);
+	  *rate += wb*rq;
+	}
+      }
     }
   }
   
@@ -3183,8 +3369,8 @@ int PrepRRHeader(RR_HEADER *h, int nele, int m0) {
   return nqk;
 }
 
-int SaveRecRR(int nlow, int *low, int nup, int *up, 
-	      char *fn, int m0) {
+int SaveRecRR0(int nlow, int *low, int nup, int *up, 
+	       char *fn, int m0) {
   int i, j, k, ie, ip;
   TFILE *f;
   double rqu[MAXRRNUSR], qc[NPARAMS+1];
@@ -3201,11 +3387,14 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
   int te_set, e_set, usr_set, iuta, auta, nele;
   double c, e0, e1;
   RANDIDX *rid0, *rid1;
-
   double tstart = WallTime();
 
   iuta = IsUTA();
-  auta = iuta && UTAGrid();
+  if (_rr_uff < 0) {
+    auta = iuta && UTAGrid();
+  } else {
+    auta = 0;
+  }
   emin = 1E10;
   emax = 1E-10;
   k = 0;
@@ -3217,9 +3406,15 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
       if (e > 0) k++;
       if (e < emin && e > 0) emin = e;
       if (e > emax) emax = e;
-      if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+      if (_rr_uff < 0) {
+	if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+      } else {
+	if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
+      }
     }
   }
+  if (iuta && _rr_uff > 0) auta = 1;
+  
   if (k == 0) {
     return 0;
   }
@@ -3262,12 +3457,15 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
   }
   ArrayAppend(&subte, &emax, NULL);
 
-  fhdr.type = DB_RR;
-  strcpy(fhdr.symbol, GetAtomicSymbol());
-  fhdr.atom = GetAtomicNumber();
-  nele = GetNumElectrons(low[0]);
-  f = OpenFile(fn, &fhdr);
-
+  f = NULL;
+  if (fn) {
+    fhdr.type = DB_RR;
+    strcpy(fhdr.symbol, GetAtomicSymbol());
+    fhdr.atom = GetAtomicNumber();
+    nele = GetNumElectrons(low[0]);
+    f = OpenFile(fn, &fhdr);
+  }
+  
   if (NProcMPI() > 1) {
     rid0 = RandList(nlow);
     rid1 = RandList(nup);
@@ -3306,9 +3504,11 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
 	continue;
       }
     }
-    if (SkipBlock(fhdr.type)) {
-      e0 = e1;
-      continue;
+    if (_rr_uff < 0 || (fn && !auta)) {
+      if (SkipBlock(fhdr.type)) {
+	e0 = e1;
+	continue;
+      }
     }
     e = (emax - emin)/(0.5*(emin+emax));
     if (auta) {
@@ -3350,9 +3550,11 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
     if (qk_mode == QK_FIT && n_egrid <= NPARAMS) {
       qk_mode = QK_EXACT;
     }
+
     nqk = PrepRRHeader(&rr_hdr, nele, m0);
-        
-    InitFile(f, &fhdr, &rr_hdr);
+    if (fn) {
+      InitFile(f, &fhdr, &rr_hdr);
+    }
     ResetWidMPI();
 #pragma omp parallel default(shared) private(r, i, j, lev1, lev2, e, nq, ip, ie, rqu, qc, eb)
     {
@@ -3363,6 +3565,7 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
     int myrank = MPIRank(NULL);
     int ilow, iup;
     int ipr = 0;
+    int iuf, iuu, u, kb, qb;
     for (i = 0; i < nup; i++) {
       if (rid1) iup = up[rid1[i].i];
       else iup = up[i];
@@ -3376,7 +3579,7 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
 	int skip = SkipMPI();
 	if (skip) continue;
 	if (iuta) {
-	  nq = BoundFreeOSUTA(rqu, qc, &eb, ilow, iup, m0);
+	  nq = BoundFreeOSUTA(rqu, qc, &eb, ilow, iup, m0, &kb, &qb);
 	} else {
 	  nq = BoundFreeOS(rqu, qc, &eb, ilow, iup, m0);
 	}
@@ -3394,7 +3597,52 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
 	for (ie = 0; ie < n_usr; ie++) {
 	  r.strength[ie] = (float) rqu[ie];
 	}
-	WriteRRRecord(f, &r);
+
+	if (fn) {
+	  WriteRRRecord(f, &r);
+	} else {	  
+	  if (ilow < 0 && iup >= 0) {
+	    iuf = -(ilow+1);
+	    iuu = iup;
+	    iuf -= _ufmin0;
+	    iuu -= _uumin1;
+	    u = iuu*_nuf0 + iuf;
+	    _fu_urr[u].b = kb;
+	    _fu_urr[u].f = qb;
+	    _fu_urr[u].kl = r.kl;
+	    _fu_urr[u].strength = malloc(sizeof(float)*n_usr);
+	    for (ie = 0; ie < n_usr; ie++) {
+	      _fu_urr[u].strength[ie] = r.strength[ie];
+	    }
+	  } else if (ilow >= 0 && iup < 0) {	    
+	    iuf = -(iup+1);
+	    iuu = ilow;
+	    iuf -= _ufmin1;
+	    iuu -= _uumin0;
+	    u = iuu*_nuf1 + iuf;
+	    _uf_urr[u].b = kb;
+	    _uf_urr[u].f = qb;
+	    _uf_urr[u].kl = r.kl;
+	    _uf_urr[u].strength = malloc(sizeof(float)*n_usr);
+	    for (ie = 0; ie < n_usr; ie++) {
+	      _uf_urr[u].strength[ie] = r.strength[ie];
+	    }
+	  } else if (ilow < 0 && iup < 0) {
+	    iuf = -(ilow+1);
+	    iuu = -(iup+1);
+	    iuf -= _ufmin0;
+	    iuu -= _ufmin1;
+	    u = iuu*_nuf0 + iuf;
+	    _ff_urr[u].b = kb;
+	    _ff_urr[u].f = qb;
+	    _ff_urr[u].kl = r.kl;
+	    _ff_urr[u].strength = malloc(sizeof(float)*n_usr);
+	    for (ie = 0; ie < n_usr; ie++) {
+	      _ff_urr[u].strength[ie] = r.strength[ie];
+	    }
+	  }
+	}
+	
 	if (ntrans) {
 	  ntrans[myrank]++;
 	  if (_progress_report > 0) {
@@ -3414,8 +3662,10 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
     }
     free(r.strength);
     }
-    
-    DeinitFile(f, &fhdr);    
+
+    if (fn) {
+      DeinitFile(f, &fhdr);
+    }
     ReinitRadial(2);
     FreeRecQk();
     FreeRecPk();
@@ -3428,7 +3678,9 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
   if (rid0) free(rid0);
   if (rid1) free(rid1);
   ArrayFreeLock(&subte, NULL);
-  CloseFile(f, &fhdr);
+  if (fn) {
+    CloseFile(f, &fhdr);
+  }
   if (_progress_report != 0) {
     PrintTransReport(nproc, tstart, ntrans, "RR", -1);
   }
@@ -3436,8 +3688,129 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
   return 0;
 }
 
-int SaveAI(int nlow, int *low, int nup, int *up, char *fn, 
-	   double eref, int msub) {
+int SaveRecRR(int nlow, int *low, int nup, int *up, 
+	      char *fn, int m0) {
+  int i, r;
+
+  if (!IsUTA() || _rr_uff < 0) {
+    return SaveRecRR0(nlow, low, nup, up, fn, m0);
+  }
+  
+  int *ufu0, nuf0, nuu0, ufmin0, ufmax0, uumin0, uumax0;  
+  int *ufu1, nuf1, nuu1, ufmin1, ufmax1, uumin1, uumax1;  
+  int nufu0, nufu1;
+  nufu0 = GetULevelIndices(nlow, low, &ufu0, &nuf0, &nuu0,
+			   &ufmin0, &ufmax0, &uumin0, &uumax0);
+  nufu1 = GetULevelIndices(nup, up, &ufu1, &nuf1, &nuu1,
+			   &ufmin1, &ufmax1, &uumin1, &uumax1);
+
+  if (nuf0 == 0 && nuf1 == 0) {
+    if (nufu0 > 0) free(ufu0);
+    if (nufu1 > 0) free(ufu1);
+    return SaveRecRR0(nlow, low, nup, up, fn, m0);
+  }
+  if (nuu0 == 0 && nuu1 == 0) {
+    if (_rr_uff == 0) {
+      if (nufu0 > 0) free(ufu0);
+      if (nufu1 > 0) free(ufu1);
+      return SaveRecRR0(nlow, low, nup, up, fn, m0);
+    }
+  }
+
+  if (SkipBlock(DB_RR)) return 0;
+    
+  _ufmin0 = ufmin0;
+  _ufmax0 = ufmax0;
+  _uumin0 = uumin0;
+  _uumax0 = uumax0;
+  _ufmin1 = ufmin1;
+  _ufmax1 = ufmax1;
+  _uumin1 = uumin1;
+  _uumax1 = uumax1;
+  _nuf0 = _ufmax0 - _ufmin0 + 1;
+  _nuf1 = _ufmax1 - _ufmin1 + 1;
+  _nuu0 = _uumax0 - _uumin0 + 1;
+  _nuu1 = _uumax1 - _uumin1 + 1;
+  _ff_urr = NULL;
+  _fu_urr = NULL;
+  _uf_urr = NULL;
+
+  if (_nuf0 > 0 && _nuf1 > 0 && _rr_uff > 0) {
+    _ff_urr = malloc(sizeof(RR_RECORD)*_nuf0*nuf1);
+    for (i = 0; i < _nuf0*_nuf1; i++) {
+      _ff_urr[i].b = -1;
+      _ff_urr[i].f = -1;
+      _ff_urr[i].kl = -1;
+      _ff_urr[i].params = NULL;
+      _ff_urr[i].strength = NULL;
+    }
+    r = SaveRecRR0(nuf0, ufu0, nuf1, ufu1, NULL, m0);
+  }
+  if (_nuf0 > 0 && _nuu1 > 0) {
+    _fu_urr = malloc(sizeof(RR_RECORD)*_nuf0*nuu1);
+    for (i = 0; i < _nuf0*_nuu1; i++) {
+      _fu_urr[i].b = -1;
+      _fu_urr[i].f = -1;
+      _fu_urr[i].kl = -1;
+      _fu_urr[i].params = NULL;
+      _fu_urr[i].strength = NULL;
+    }
+    r = SaveRecRR0(nuf0, ufu0, nuu1, ufu1+nuf1, NULL, m0);
+  }
+  if (_nuu0 > 0 && _nuf1 > 0) {
+    _uf_urr = malloc(sizeof(RR_RECORD)*_nuu0*nuf1);
+    for (i = 0; i < _nuu0*_nuf1; i++) {
+      _uf_urr[i].b = -1;
+      _uf_urr[i].f = -1;
+      _uf_urr[i].kl = -1;
+      _uf_urr[i].params = NULL;
+      _uf_urr[i].strength = NULL;
+    }
+    r = SaveRecRR0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL, m0);
+  }
+  r = SaveRecRR0(nlow, low, nup, up, fn, m0);
+  if (_ff_urr) {
+    for (i = 0; i < _nuf0*_nuf1; i++) {
+      free(_ff_urr[i].params);
+      free(_ff_urr[i].strength);
+    }
+    free(_ff_urr);
+    _ff_urr = NULL;
+  }
+  if (_fu_urr) {
+    for (i = 0; i < _nuf0*_nuu1; i++) {
+      free(_fu_urr[i].params);
+      free(_fu_urr[i].strength);
+    }
+    free(_fu_urr);
+    _fu_urr = NULL;
+  }
+  if (_uf_urr) {
+    for (i = 0; i < _nuu0*_nuf1; i++) {
+      free(_uf_urr[i].params);
+      free(_uf_urr[i].strength);
+    }
+    free(_uf_urr);
+    _uf_urr = NULL;
+  }
+  _ufmin0 = 0;
+  _ufmax0 = -1;
+  _uumin0 = 0;
+  _uumax0 = -1;
+  _ufmin1 = 0;
+  _ufmax1 = -1;
+  _uumin1 = 0;
+  _uumax1 = -1;
+  _nuf0 = 0;
+  _nuu0 = 0;
+  _nuf1 = 0;
+  _nuu1 = 0;
+  
+  return r;
+}
+  
+int SaveAI0(int nlow, int *low, int nup, int *up, char *fn, 
+	    double eref, int msub) {
 #ifdef PERFORM_STATISTICS
   STRUCT_TIMING structt;
   ANGULAR_TIMING angt;
@@ -3463,7 +3836,6 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
   double tstart = WallTime();
   
   iuta = IsUTA();
-  auta = iuta && UTAGrid();
   if (iuta && msub) {
     printf("cannot call AITableMSub with UTA mode\n");
     return -1;
@@ -3471,6 +3843,11 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
 
   if (nup <= 0 || nlow <= 0) return -1;
 
+  if (_ai_uff < 0) {
+    auta = iuta && UTAGrid();
+  } else {
+    auta = 0;
+  }
   eref /= HARTREE_EV;
   emin = 1E10;
   emax = 1E-10;
@@ -3484,9 +3861,15 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
       if (a > 0) k++;
       if (a < emin && a > 0) emin = a;
       if (a > emax) emax = a;
-      if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+      if (_ai_uff < 0) {
+	if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+      } else {
+	if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
+      }
     }
   }
+  if (iuta && _ai_uff > 0) auta = 1;
+
   if (k == 0) {
     return 0;
   }
@@ -3517,23 +3900,26 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
     }
   }
   ArrayAppend(&subte, &emax, NULL);
-  
-  if (!msub) {
-    fhdr.type = DB_AI;
-  } else {
-    fhdr.type = DB_AIM;
-  }
-  strcpy(fhdr.symbol, GetAtomicSymbol());
-  fhdr.atom = GetAtomicNumber();
-  if (!msub) {
-    ai_hdr.nele = GetNumElectrons(low[0]);
-    ai_hdr.emin = eref;
-  } else {
-    ai_hdr1.nele = GetNumElectrons(low[0]);
-    ai_hdr1.emin = eref;
-  }
-  f = OpenFile(fn, &fhdr);
 
+  f = NULL;
+  if (fn) {
+    if (!msub) {
+      fhdr.type = DB_AI;
+    } else {
+      fhdr.type = DB_AIM;
+    }
+    strcpy(fhdr.symbol, GetAtomicSymbol());
+    fhdr.atom = GetAtomicNumber();
+    if (!msub) {
+      ai_hdr.nele = GetNumElectrons(low[0]);
+      ai_hdr.emin = eref;
+    } else {
+      ai_hdr1.nele = GetNumElectrons(low[0]);
+      ai_hdr1.emin = eref;
+    }
+    f = OpenFile(fn, &fhdr);
+  }
+  
   if (NProcMPI() > 1) {
     rid0 = RandList(nlow);
     rid1 = RandList(nup);
@@ -3574,9 +3960,11 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
 	continue;
       }
     }
-    if (SkipBlock(fhdr.type)) {
-      e0 = e1;
-      continue;
+    if (_ai_uff < 0 || (fn && !auta)) {
+      if (SkipBlock(fhdr.type)) {
+	e0 = e1;
+	continue;
+      }
     }
     if (auta) {
       SetPEGrid(-1, a, a, 0.0);
@@ -3599,14 +3987,16 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
 	}
       }      
     }
-    if (!msub) {
-      ai_hdr.n_egrid = n_egrid;
-      ai_hdr.egrid = egrid;
-      InitFile(f, &fhdr, &ai_hdr);
-    } else {
-      ai_hdr1.n_egrid = n_egrid;
-      ai_hdr1.egrid = egrid;
-      InitFile(f, &fhdr, &ai_hdr1);
+    if (fn) {
+      if (!msub) {
+	ai_hdr.n_egrid = n_egrid;
+	ai_hdr.egrid = egrid;
+	InitFile(f, &fhdr, &ai_hdr);
+      } else {
+	ai_hdr1.n_egrid = n_egrid;
+	ai_hdr1.egrid = egrid;
+	InitFile(f, &fhdr, &ai_hdr1);
+      }
     }
     ResetWidMPI();
 #pragma omp parallel default(shared) private(i, j, lev1, lev2, e, k, s, r, r1, s1, t, rt)
@@ -3614,6 +4004,7 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
     int myrank = MPIRank(NULL);
     int ilow, iup;
     int ipr = 0;
+    int iuf, iuu, u;
     for (i = 0; i < nlow; i++) {
       if (rid0) ilow = low[rid0[i].i];
       else ilow = low[i];
@@ -3636,10 +4027,35 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
 	  }
 	  if (k < 0) continue;
 	  if (s < _ai_cut) continue;
-	  r.b = ilow;
-	  r.f = iup;
-	  r.rate = s;
-	  WriteAIRecord(f, &r);
+	  if (fn) {
+	    r.b = ilow;
+	    r.f = iup;
+	    r.rate = s;
+	    WriteAIRecord(f, &r);
+	  } else {
+	    if (ilow < 0 && iup >= 0) {
+	      iuf = -(ilow+1);
+	      iuu = iup;
+	      iuf -= _ufmin0;
+	      iuu -= _uumin1;
+	      u = iuu*_nuf0 + iuf;
+	      _fu_uai[u] = s;
+	    } else if (ilow >= 0 && iup < 0) {
+	      iuf = -(iup+1);
+	      iuu = ilow;
+	      iuf -= _ufmin1;
+	      iuu -= _uumin0;
+	      u = iuu*_nuf1 + iuf;
+	      _uf_uai[u] = s;
+	    } else if (ilow < 0 && iup < 0) {
+	      iuf = -(ilow+1);
+	      iuu = -(iup+1);
+	      iuf -= _ufmin0;
+	      iuu -= _ufmin1;
+	      u = iuu*_nuf0 + iuf;
+	      _ff_uai[u] = s;
+	    }
+	  }
 	} else {
 	  k = AutoionizeRate(s1, &e, ilow, iup, msub);
 	  if (k < 0) continue;
@@ -3687,7 +4103,9 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
       ProcessAICache(msub, iuta, f);
       }
     */
-    DeinitFile(f, &fhdr);
+    if (fn) {
+      DeinitFile(f, &fhdr);
+    }
     ReinitRadial(2);
     FreeRecQk();
     FreeRecPk();
@@ -3703,7 +4121,9 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
   ReinitRecombination(1);
   //FreeAICache(0);
   ArrayFreeLock(&subte, NULL);
-  CloseFile(f, &fhdr);
+  if (fn) {
+    CloseFile(f, &fhdr);
+  }
 #ifdef PERFORM_STATISTICS
   GetStructTiming(&structt);
   fprintf(perform_log, "AngZMix: %6.1E, AngZFB: %6.1E, AngZxZFB: %6.1E, SetH: %6.1E DiagH: %6.1E\n",
@@ -3741,6 +4161,90 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
 #endif /* PERFORM_STATISTICS */
 
   return 0;
+}
+
+int SaveAI(int nlow, int *low, int nup, int *up, char *fn, 
+	   double eref, int msub) {
+  int i, r;
+  
+  if (!IsUTA() || _ai_uff < 0 || msub > 0) {
+    return SaveAI0(nlow, low, nup, up, fn, eref, msub);
+  }
+  
+  int *ufu0, nuf0, nuu0, ufmin0, ufmax0, uumin0, uumax0;  
+  int *ufu1, nuf1, nuu1, ufmin1, ufmax1, uumin1, uumax1;  
+  int nufu0, nufu1;
+  nufu0 = GetULevelIndices(nlow, low, &ufu0, &nuf0, &nuu0,
+			   &ufmin0, &ufmax0, &uumin0, &uumax0);
+  nufu1 = GetULevelIndices(nup, up, &ufu1, &nuf1, &nuu1,
+			   &ufmin1, &ufmax1, &uumin1, &uumax1);
+
+  if (nuf0 == 0 && nuf1 == 0) {
+    if (nufu0 > 0) free(ufu0);
+    if (nufu1 > 0) free(ufu1);
+    return SaveAI0(nlow, low, nup, up, fn, eref, msub);
+  }
+  if (nuu0 == 0 && nuu1 == 0) {
+    if (_ai_uff == 0) {
+      if (nufu0 > 0) free(ufu0);
+      if (nufu1 > 0) free(ufu1);
+      return SaveAI0(nlow, low, nup, up, fn, eref, msub);
+    }
+  }
+
+  if (SkipBlock(DB_AI)) return 0;
+  
+  _ufmin0 = ufmin0;
+  _ufmax0 = ufmax0;
+  _uumin0 = uumin0;
+  _uumax0 = uumax0;
+  _ufmin1 = ufmin1;
+  _ufmax1 = ufmax1;
+  _uumin1 = uumin1;
+  _uumax1 = uumax1;
+  _nuf0 = _ufmax0 - _ufmin0 + 1;
+  _nuf1 = _ufmax1 - _ufmin1 + 1;
+  _nuu0 = _uumax0 - _uumin0 + 1;
+  _nuu1 = _uumax1 - _uumin1 + 1;
+  _ff_uai = NULL;
+  _fu_uai = NULL;
+  _uf_uai = NULL;
+  if (_nuf0 > 0 && _nuf1 > 0 && _ai_uff > 0) {
+    _ff_uai = malloc(sizeof(double)*_nuf0*nuf1);
+    for (i = 0; i < _nuf0*nuf1; i++) _ff_uai[i] = 0.0;
+    r = SaveAI0(nuf0, ufu0, nuf1, ufu1, NULL, 0.0, 0);
+  }
+  if (_nuf0 > 0 && _nuu1 > 0) {
+    _fu_uai = malloc(sizeof(double)*_nuf0*_nuu1);
+    for (i = 0; i < _nuf0*_nuu1; i++) _fu_uai[i] = 0.0;
+    r = SaveAI0(nuf0, ufu0, nuu1, ufu1+nuf1, NULL, 0.0, 0);
+  }
+  if (_nuu0 > 0 && _nuf1 > 0) {
+    _uf_uai = malloc(sizeof(double)*_nuu0*_nuf1);
+    for (i = 0; i < _nuu0*_nuf1; i++) _uf_uai[i] = 0.0;
+    r = SaveAI0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL, 0.0, 0);
+  }
+  r = SaveAI0(nlow, low, nup, up, fn, eref, msub);
+  _ufmin0 = 0;
+  _ufmax0 = -1;
+  _uumin0 = 0;
+  _uumax0 = -1;
+  _ufmin1 = 0;
+  _ufmax1 = -1;
+  _uumin1 = 0;
+  _uumax1 = -1;
+  _nuf0 = 0;
+  _nuu0 = 0;
+  _nuf1 = 0;
+  _nuu1 = 0;
+  if (_ff_uai) free(_ff_uai);
+  if (_fu_uai) free(_fu_uai);
+  if (_uf_uai) free(_uf_uai);
+  _ff_uai = NULL;
+  _fu_uai = NULL;
+  _uf_uai = NULL;
+  
+  return r;
 }
 
 double AsymmetryPI(int k0, int k0p, double e, double te,
@@ -4448,6 +4952,14 @@ void SetOptionRecombination(char *s, char *sp, int ip, double dp) {
   }
   if (0 == strcmp(s, "recombination:asym_ci")) {
     _asym_ci = ip;
+    return;
+  }
+  if (0 == strcmp(s, "recombination:ai_uff")) {
+    _ai_uff = ip;
+    return;
+  }
+  if (0 == strcmp(s, "recombination:rr_uff")) {
+    _rr_uff = ip;
     return;
   }
 }

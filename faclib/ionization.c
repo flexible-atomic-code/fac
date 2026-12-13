@@ -98,6 +98,23 @@ static double log_xegrid[MAXNTE][MAXNE];
 static double xeg[MAXNE];
 static int usr_different = 0;
 
+static int _ci_uff = 0;
+static int _ufmin0 = 0;
+static int _ufmax0 = -1;
+static int _ufmin1 = 0;
+static int _ufmax1 = -1;
+static int _uumin0 = 0;
+static int _uumax0 = -1;
+static int _uumin1 = 0;
+static int _uumax1 = -1;
+static int _nuf0 = 0;
+static int _nuf1 = 0;
+static int _nuu0 = 0;
+static int _nuu1 = 0;
+static CI_RECORD *_ff_uci = NULL;
+static CI_RECORD *_fu_uci = NULL;
+static CI_RECORD *_uf_uci = NULL;
+
 #pragma omp threadprivate(xusr, log_xusr, xeg)
 
 static int n_tegrid = 0;
@@ -1034,12 +1051,14 @@ int IonizeStrengthUTA0(double *qku, double *qkc, double *te,
 int IonizeStrengthUTA(double *qku, double *qkc, double *te, 
 		      int b, int f) {
   LEVEL *lev1, *lev2;
-  SYMMETRY *sym;
-  STATE *s;
-  CONFIG *c;
-  int t, j, p, ie, klb, qb, r;
+  SYMMETRY *sym, *symf;
+  STATE *s, *sf;
+  CONFIG *c, *cf;
+  CI_RECORD *rr;
+  int t, j, p, q, jf, pf, ie, klb, qb, r;
   double wb, wm, rku[MAXNUSR], rkc[MAXNE];
   int kg0, kg1, kc0, kc1;
+  int iuf, iuu, u;
   
   lev1 = GetLevel(b);
   lev2 = GetLevel(f);
@@ -1047,10 +1066,47 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
   if (*te <= 0) return -1;
 
   if (lev1->n_basis > 0 && lev2->n_basis > 0) {
-    return IonizeStrength(qku, qkc, te, b, f);
+    if (_ci_uff <= 0) {
+      return IonizeStrength(qku, qkc, te, b, f);
+    }
   }
-  
-  if (lev1->n_basis == 0 && lev2->n_basis == 0) {
+
+  if (lev1->n_basis > 0 && lev2->n_basis > 0) {
+    for (ie = 0; ie < n_usr; ie++) qku[ie] = 0.0;
+    for (ie = 0; ie < NPARAMS; ie++) qkc[ie] = 0.0;
+    sym = GetSymmetry(lev1->pj);
+    DecodePJ(lev1->pj, &p, &j);
+    symf = GetSymmetry(lev2->pj);
+    DecodePJ(lev2->pj, &pf, &jf);
+    wm = 0;
+    for (t = 0; t < lev1->n_basis; t++) {
+      s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
+      c = GetConfig(s);
+      for (q = 0; q < lev2->n_basis; q++) {
+	sf = (STATE *) ArrayGet(&(symf->states), lev2->basis[q]);
+	cf = GetConfig(sf);
+	iuf = c->iulev - _ufmin0;
+	iuu = cf->iulev - _ufmin1;
+	u = iuu*_nuf0 + iuf;
+	rr = &_ff_uci[u];
+	if (rr->strength == NULL) continue;
+	r = rr->kl;
+	wb = lev1->mixing[t]*lev1->mixing[t];
+	wb *= lev2->mixing[q]*lev2->mixing[q];
+	wb *= (j+1.0)*(jf+1.0)/fabs(c->sweight*cf->sweight);
+	if (wb > wm) {
+	  klb = r;
+	  wm = wb;
+	}
+	for (ie = 0; ie < n_usr; ie++) {
+	  qku[ie] += wb*rr->strength[ie];
+	}
+	for (ie = 0; ie < NPARAMS; ie++) {
+	  qkc[ie] += wb*rr->params[ie];
+	}
+      }
+    }
+  } if (lev1->n_basis == 0 && lev2->n_basis == 0) {
     r = IonizeStrengthUTA0(qku, qkc, te,
 			   lev2->iham, lev1->iham,
 			   lev2->pb, lev1->pb, &qb);
@@ -1063,7 +1119,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
       qkc[ie] *= wb;
     }
     return r;
-  } else if (lev1->n_basis > 0) {
+  } else if (_ci_uff < 0 && lev1->n_basis > 0) {
     sym = GetSymmetry(lev1->pj);
     DecodePJ(lev1->pj, &p, &j);
     for (ie = 0; ie < n_usr; ie++) qku[ie] = 0.0;
@@ -1099,7 +1155,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
 	qkc[ie] += wb*rkc[ie];
       }
     }
-  } else if (lev2->n_basis > 0) {
+  } else if (_ci_uff < 0 && lev2->n_basis > 0) {
     sym = GetSymmetry(lev2->pj);
     DecodePJ(lev2->pj, &p, &j);
     for (ie = 0; ie < n_usr; ie++) qku[ie] = 0.0;
@@ -1137,7 +1193,64 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
 	qkc[ie] += wb*rkc[ie];
       }
     }
+  } else if (lev1->n_basis > 0) {
+    sym = GetSymmetry(lev1->pj);
+    DecodePJ(lev1->pj, &p, &j);
+    for (ie = 0; ie < n_usr; ie++) qku[ie] = 0.0;
+    for (ie = 0; ie < NPARAMS; ie++) qkc[ie] = 0.0;
+    wm = 0.0;
+    for (t = 0; t < lev1->n_basis; t++) {
+      s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
+      c = GetConfig(s);
+      iuf = c->iulev - _ufmin0;
+      iuu = f - _uumin1;
+      u = iuu*_nuf0 + iuf;
+      rr = &_fu_uci[u];
+      if (rr->strength == NULL) continue;
+      r = rr->kl;
+      wb = lev1->mixing[t]*lev1->mixing[t];
+      wb *= (j+1.0)/fabs(c->sweight);
+      if (wb > wm) {
+	klb = r;
+	wm = wb;
+      }
+      for (ie = 0; ie < n_usr; ie++) {
+	qku[ie] += wb*rr->strength[ie];
+      }
+      for (ie = 0; ie < NPARAMS; ie++) {
+	qkc[ie] += wb*rr->params[ie];
+      }
+    }
+  } else if (lev2->n_basis > 0) {
+    sym = GetSymmetry(lev2->pj);
+    DecodePJ(lev2->pj, &p, &j);
+    for (ie = 0; ie < n_usr; ie++) qku[ie] = 0.0;
+    for (ie = 0; ie < NPARAMS; ie++) qkc[ie] = 0.0;
+    wm = 0.0;
+    for (t = 0; t < lev2->n_basis; t++) {
+      s = (STATE *) ArrayGet(&(sym->states), lev2->basis[t]);
+      c = GetConfig(s);
+      iuf = c->iulev - _ufmin1;
+      iuu = b - _uumin0;
+      u = iuu*_nuf1 + iuf;
+      rr = &_uf_uci[u];
+      if (rr->strength == NULL) continue;
+      r = rr->kl;
+      wb = lev2->mixing[t]*lev2->mixing[t];
+      wb *= (j+1.0)/fabs(c->sweight);
+      if (wb > wm) {
+	wm = wb;
+	klb = r;
+      }
+      for (ie = 0; ie < n_usr; ie++) {
+	qku[ie] += wb*rr->strength[ie];
+      }
+      for (ie = 0; ie < NPARAMS; ie++) {
+	qkc[ie] += wb*rr->params[ie];
+      }
+    }
   }
+
   wm = 0.0;
   for (ie = 0; ie < n_usr; ie++) wm += qku[ie];
   if (wm < 1e-31) return -1;
@@ -1198,7 +1311,7 @@ int IonizeStrengthUTA1(double *qku, double *qkc, double *te,
     free(idatum);
     return klb;
   } else {
-    klb = BoundFreeOSUTA(qke, qkc, te, b, f, -1);
+    klb = BoundFreeOSUTA(qke, qkc, te, b, f, -1, &kb, &qb);
     for (i = 0; i < n_egrid; i++) {
       if (uta_tegrid) {
 	x[i] = 1 + egrid[i];
@@ -1516,7 +1629,7 @@ int PrepCIHeader(CI_HEADER *h, int nele) {
   return NPARAMS;
 }
 
-int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
+int SaveIonization0(int nb, int *b, int nf, int *f, char *fn) {
   int i, j, k;
   int ie, ip;
   TFILE *file;
@@ -1536,7 +1649,11 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
   double tstart = WallTime();
 
   iuta = IsUTA();
-  auta = iuta && UTAGrid();
+  if (_ci_uff < 0) {
+    auta = iuta && UTAGrid();
+  } else {
+    auta = 0;
+  }
   emin = 1E10;
   emax = 1E-10;
   k = 0;
@@ -1548,9 +1665,15 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
       if (e > 0) k++;
       if (e < emin && e > 0) emin = e;
       if (e > emax) emax = e;
-      if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+      if (_ci_uff < 0) {
+	if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+      } else {
+	if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
+      }
     }
   }
+  if (iuta && _ci_uff > 0) auta = 1;
+  
   if (k == 0) {
     return 0;
   }
@@ -1602,18 +1725,21 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
     }
   }
   ArrayAppend(&subte, &emax, NULL);
-
+  
   egrid_type = 1;
   pw_type = 0;
   if (usr_egrid_type < 0) usr_egrid_type = 1;
   nqk = NPARAMS;
-    
-  fhdr.type = DB_CI;
-  strcpy(fhdr.symbol, GetAtomicSymbol());
-  fhdr.atom = GetAtomicNumber();
-  nele = GetNumElectrons(b[0]);
-  file = OpenFile(fn, &fhdr);
 
+  file = NULL;
+  if (fn) {
+    fhdr.type = DB_CI;
+    strcpy(fhdr.symbol, GetAtomicSymbol());
+    fhdr.atom = GetAtomicNumber();
+    nele = GetNumElectrons(b[0]);
+    file = OpenFile(fn, &fhdr);
+  }
+  
   if (NProcMPI() > 1) {
     rid0 = RandList(nb);
     rid1 = RandList(nf);
@@ -1652,9 +1778,11 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
 	continue;
       }
     }
-    if (SkipBlock(fhdr.type)) {
-      e0 = e1;
-      continue;
+    if (_ci_uff < 0 || (fn && !auta)) {
+      if (SkipBlock(fhdr.type)) {
+	e0 = e1;
+	continue;
+      }
     }
     if (auta) {
       SetIEGrid(-1, emin, emax);
@@ -1758,7 +1886,10 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
     }
 
     PrepCIHeader(&ci_hdr, nele);
-    InitFile(file, &fhdr, &ci_hdr);
+    if (fn) {
+      InitFile(file, &fhdr, &ci_hdr);
+    }
+    
     ResetWidMPI();
 #pragma op parallel default(shared) private(i, j, lev1, lev2, e, nq, qku, qk, r, ip, ie)
     {
@@ -1767,6 +1898,7 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
     r.params = (float *) malloc(sizeof(float)*nqk);
     int ilow, iup;
     int ipr = 0;
+    int iuf, iuu, u, kb;
     for (i = 0; i < nb; i++) {
       if (rid0) ilow = b[rid0[i].i];
       else ilow = b[i];
@@ -1796,7 +1928,56 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
 	for (ie = 0; ie < n_usr; ie++) {
 	  r.strength[ie] = (float) qku[ie];
 	}
-	WriteCIRecord(file, &r);
+	if (fn) {
+	  WriteCIRecord(file, &r);
+	} else {	  
+	  if (ilow < 0 && iup >= 0) {
+	    iuf = -(ilow+1);
+	    iuu = iup;
+	    iuf -= _ufmin0;
+	    iuu -= _uumin1;
+	    u = iuu*_nuf0 + iuf;
+	    _fu_uci[u].kl = r.kl;
+	    _fu_uci[u].params = malloc(sizeof(float)*nqk);
+	    _fu_uci[u].strength = malloc(sizeof(float)*n_usr);
+	    for (ie = 0; ie < n_usr; ie++) {
+	      _fu_uci[u].strength[ie] = r.strength[ie];
+	    }
+	    for (ie = 0; ie < nqk; ie++) {
+	      _fu_uci[u].params[ie] = r.params[ie];
+	    }
+	  } else if (ilow >= 0 && iup < 0) {	    
+	    iuf = -(iup+1);
+	    iuu = ilow;
+	    iuf -= _ufmin1;
+	    iuu -= _uumin0;
+	    u = iuu*_nuf1 + iuf;
+	    _uf_uci[u].kl = r.kl;
+	    _uf_uci[u].params = malloc(sizeof(float)*nqk);
+	    _uf_uci[u].strength = malloc(sizeof(float)*n_usr);
+	    for (ie = 0; ie < n_usr; ie++) {
+	      _uf_uci[u].strength[ie] = r.strength[ie];
+	    }
+	    for (ie = 0; ie < nqk; ie++) {
+	      _uf_uci[u].params[ie] = r.params[ie];
+	    }
+	  } else if (ilow < 0 && iup < 0) {
+	    iuf = -(ilow+1);
+	    iuu = -(iup+1);
+	    iuf -= _ufmin0;
+	    iuu -= _ufmin1;
+	    u = iuu*_nuf0 + iuf;
+	    _ff_uci[u].kl = r.kl;
+	    _ff_uci[u].params = malloc(sizeof(float)*nqk);
+	    _ff_uci[u].strength = malloc(sizeof(float)*n_usr);
+	    for (ie = 0; ie < n_usr; ie++) {
+	      _ff_uci[u].strength[ie] = r.strength[ie];
+	    }
+	    for (ie = 0; ie < nqk; ie++) {
+	      _ff_uci[u].params[ie] = r.params[ie];
+	    }
+	  }
+	}
 	if (ntrans) {
 	  ntrans[myrank]++;
 	  if (_progress_report > 0) {	    
@@ -1814,8 +1995,9 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
     free(r.params);
     free(r.strength);
     }
-    DeinitFile(file, &fhdr);
-
+    if (fn) {
+      DeinitFile(file, &fhdr);
+    }
     ReinitRadial(2);
     FreeRecQk();
     FreeRecPk();
@@ -1830,14 +2012,135 @@ int SaveIonization(int nb, int *b, int nf, int *f, char *fn) {
   ReinitIonization(1);
 
   ArrayFreeLock(&subte, NULL);
-  CloseFile(file, &fhdr);
-
+  if (fn) {
+    CloseFile(file, &fhdr);
+  }
   if (_progress_report != 0) {
     PrintTransReport(nproc, tstart, ntrans, "CI", -1);
   }
   return 0;
 }
 
+int SaveIonization(int nlow, int *low, int nup, int *up, char *fn) {
+  int i, r;
+  
+  if (!IsUTA() || _ci_uff < 0) {
+    return SaveIonization0(nlow, low, nup, up, fn);
+  }
+  
+  int *ufu0, nuf0, nuu0, ufmin0, ufmax0, uumin0, uumax0;  
+  int *ufu1, nuf1, nuu1, ufmin1, ufmax1, uumin1, uumax1;  
+  int nufu0, nufu1;
+  nufu0 = GetULevelIndices(nlow, low, &ufu0, &nuf0, &nuu0,
+			   &ufmin0, &ufmax0, &uumin0, &uumax0);
+  nufu1 = GetULevelIndices(nup, up, &ufu1, &nuf1, &nuu1,
+			   &ufmin1, &ufmax1, &uumin1, &uumax1);
+
+  if (nuf0 == 0 && nuf1 == 0) {
+    if (nufu0 > 0) free(ufu0);
+    if (nufu1 > 0) free(ufu1);
+    return SaveIonization0(nlow, low, nup, up, fn);
+  }
+  if (nuu0 == 0 && nuu1 == 0) {
+    if (_ci_uff == 0) {
+      if (nufu0 > 0) free(ufu0);
+      if (nufu1 > 0) free(ufu1);
+      return SaveIonization0(nlow, low, nup, up, fn);
+    }
+  }
+
+  if (SkipBlock(DB_CI)) return 0;
+    
+  _ufmin0 = ufmin0;
+  _ufmax0 = ufmax0;
+  _uumin0 = uumin0;
+  _uumax0 = uumax0;
+  _ufmin1 = ufmin1;
+  _ufmax1 = ufmax1;
+  _uumin1 = uumin1;
+  _uumax1 = uumax1;
+  _nuf0 = _ufmax0 - _ufmin0 + 1;
+  _nuf1 = _ufmax1 - _ufmin1 + 1;
+  _nuu0 = _uumax0 - _uumin0 + 1;
+  _nuu1 = _uumax1 - _uumin1 + 1;
+  _ff_uci = NULL;
+  _fu_uci = NULL;
+  _uf_uci = NULL;
+
+  if (_nuf0 > 0 && _nuf1 > 0 && _ci_uff > 0) {
+    _ff_uci = malloc(sizeof(CI_RECORD)*_nuf0*nuf1);
+    for (i = 0; i < _nuf0*_nuf1; i++) {
+      _ff_uci[i].b = -1;
+      _ff_uci[i].f = -1;
+      _ff_uci[i].kl = -1;
+      _ff_uci[i].params = NULL;
+      _ff_uci[i].strength = NULL;
+    }
+    r = SaveIonization0(nuf0, ufu0, nuf1, ufu1, NULL);
+  }
+  if (_nuf0 > 0 && _nuu1 > 0) {
+    _fu_uci = malloc(sizeof(CI_RECORD)*_nuf0*nuu1);
+    for (i = 0; i < _nuf0*_nuu1; i++) {
+      _fu_uci[i].b = -1;
+      _fu_uci[i].f = -1;
+      _fu_uci[i].kl = -1;
+      _fu_uci[i].params = NULL;
+      _fu_uci[i].strength = NULL;
+    }
+    r = SaveIonization0(nuf0, ufu0, nuu1, ufu1+nuf1, NULL);
+  }
+  if (_nuu0 > 0 && _nuf1 > 0) {
+    _uf_uci = malloc(sizeof(CI_RECORD)*_nuu0*nuf1);
+    for (i = 0; i < _nuu0*_nuf1; i++) {
+      _uf_uci[i].b = -1;
+      _uf_uci[i].f = -1;
+      _uf_uci[i].kl = -1;
+      _uf_uci[i].params = NULL;
+      _uf_uci[i].strength = NULL;
+    }
+    r = SaveIonization0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL);
+  }
+  r = SaveIonization0(nlow, low, nup, up, fn);
+  if (_ff_uci) {
+    for (i = 0; i < _nuf0*_nuf1; i++) {
+      free(_ff_uci[i].params);
+      free(_ff_uci[i].strength);
+    }
+    free(_ff_uci);
+    _ff_uci = NULL;
+  }
+  if (_fu_uci) {
+    for (i = 0; i < _nuf0*_nuu1; i++) {
+      free(_fu_uci[i].params);
+      free(_fu_uci[i].strength);
+    }
+    free(_fu_uci);
+    _fu_uci = NULL;
+  }
+  if (_uf_uci) {
+    for (i = 0; i < _nuu0*_nuf1; i++) {
+      free(_uf_uci[i].params);
+      free(_uf_uci[i].strength);
+    }
+    free(_uf_uci);
+    _uf_uci = NULL;
+  }
+  _ufmin0 = 0;
+  _ufmax0 = -1;
+  _uumin0 = 0;
+  _uumax0 = -1;
+  _ufmin1 = 0;
+  _ufmax1 = -1;
+  _uumin1 = 0;
+  _uumax1 = -1;
+  _nuf0 = 0;
+  _nuu0 = 0;
+  _nuf1 = 0;
+  _nuu1 = 0;
+  
+  return r;
+}
+    
 double CIRadialQkMSub(int J0, int M0, int J1, int M1, int k0, int k1, 
 		      double e1, double e2, double e0) {
   ORBITAL *orb0, *orb1;
@@ -2335,6 +2638,10 @@ int ReinitIonization(int m) {
 void SetOptionIonization(char *s, char *sp, int ip, double dp) {
   if (strcmp("ionization:progress_report", s) == 0) {
     _progress_report = ip;
+    return;
+  }
+  if (strcmp("ionization:ci_uff", s) == 0) {
+    _ci_uff = ip;
     return;
   }
   if (strcmp("ionization:qr", s) == 0) {
