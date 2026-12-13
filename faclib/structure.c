@@ -7266,6 +7266,35 @@ int ReinitStructure(int m) {
   return 0;
 }
 
+int SortLevelUFS(int n, int *lev) {
+  int i, j, k;
+  LEVEL *ri, *rj;
+  
+  for (i = 0; i < n; i++) {
+    ri = GetLevel(lev[i]);
+    if (ri->n_basis == 0) break;
+  }
+  for (j = n-1; j >= 0; j--) {
+    rj = GetLevel(lev[j]);
+    if (rj->n_basis > 0) break;
+  }
+
+  while (j > i) {
+    k = lev[i];
+    lev[i] = lev[j];
+    lev[j] = k;
+    for (; i < n; i++) {
+      ri = GetLevel(lev[i]);
+      if (ri->n_basis == 0) break;
+    }
+    for (; j >= 0; j--) {
+      rj = GetLevel(lev[j]);
+      if (rj->n_basis > 0) break;
+    }
+  }
+  return i;  
+}
+
 void SetOptionStructure(char *s, char *sp, int ip, double dp) {
   if (0 == strcmp(s, "structure:max_hams")) {
     SetMaxHams(ip);
