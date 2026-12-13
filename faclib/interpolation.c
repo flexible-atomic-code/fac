@@ -1151,7 +1151,7 @@ int CEFCross(char *ifn, char *ofn, int i0, int i1,
   f2 = NULL;
 
   if (fh.type != DB_CEF || fh.nblocks == 0) {
-    printf("File %s is not of DB_CE type\n", ifn);
+    printf("File %s is not of DB_CE type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -1259,7 +1259,7 @@ int CECross(char *ifn, char *ofn, int i0, int i1,
   f2 = NULL;
 
   if (fh.type != DB_CE || fh.nblocks == 0) {
-    printf("File %s is not of DB_CE type\n", ifn);
+    printf("File %s is not of DB_CE type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -1503,7 +1503,7 @@ int CEFMaxwell(char *ifn, char *ofn, int i0, int i1,
   f2 = NULL;
 
   if (fh.type != DB_CEF || fh.nblocks == 0) {
-    printf("File %s is not of DB_CE type\n", ifn);
+    printf("File %s is not of DB_CE type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -1618,7 +1618,7 @@ int CEMaxwell(char *ifn, char *ofn, int i0, int i1,
 
   f2 = NULL;
   if (fh.type != DB_CE || fh.nblocks == 0) {
-    printf("File %s is not of DB_CE type\n", ifn);
+    printf("File %s is not of DB_CE type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -1835,7 +1835,7 @@ int TotalCICross(char *ifn, char *ofn, int ilev,
   }
 
   if (fh.type != DB_CI || fh.nblocks == 0) {
-    printf("File %s is not of DB_CI type\n", ifn);
+    printf("File %s is not of DB_CI type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -1914,7 +1914,7 @@ int CICross(char *ifn, char *ofn, int i0, int i1,
   CI_HEADER h;
   CI_RECORD r;
   int i, t, nb, m;
-  double tc, a, b, e, e0, bte, bms, be;
+  double tc, a, b, e, e1, e0, bte, bms, be;
   EN_SRECORD *mem_en_table;
   int mem_en_table_size;
 
@@ -1944,7 +1944,7 @@ int CICross(char *ifn, char *ofn, int i0, int i1,
   }
 
   if (fh.type != DB_CI || fh.nblocks == 0) {
-    printf("File %s is not of DB_CI type\n", ifn);
+    printf("File %s is not of DB_CI type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -1972,10 +1972,11 @@ int CICross(char *ifn, char *ofn, int i0, int i1,
 	  } else {
 	    e0 = egy[t]/bms + be;
 	  }
+	  e1 = e0-be;
 	  if (e0 < be) {
 	    tc = 0.0;
 	    b = 0.0;
-	  } else {
+	  } else {	    
 	    tc = InterpolateCICross(e0-be, e, bms, &r, &h);
 	    b = tc;
 	    a = 2*e0;
@@ -1984,8 +1985,8 @@ int CICross(char *ifn, char *ofn, int i0, int i1,
 	    }
 	    tc *= AREA_AU20/(a*(mem_en_table[r.b].j + 1.0));
 	  }
-	  fprintf(f2, "%11.4E %11.4E %11.4E\n",
-		  e0*bms*HARTREE_EV, b, tc);
+	  fprintf(f2, "%11.4E %11.4E %11.4E %11.4E\n",
+		  e1*bms*HARTREE_EV, e0*bms*HARTREE_EV, b, tc);
 	}
 	fprintf(f2, "\n\n");
 
@@ -2062,7 +2063,7 @@ int CIMaxwell(char *ifn, char *ofn, int i0, int i1,
   }
 
   if (fh.type != DB_CI || fh.nblocks == 0) {
-    printf("File %s is not of DB_CI type\n", ifn);
+    printf("File %s is not of DB_CI type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -2179,7 +2180,7 @@ int CIMCross(char *ifn, char *ofn, int i0, int i1,
   }
 
   if (fh.type != DB_CIM || fh.nblocks == 0) {
-    printf("File %s is not of DB_CIM type\n", ifn);
+    printf("File %s is not of DB_CIM type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -2291,7 +2292,7 @@ int TotalPICross(char *ifn, char *ofn, int ilev,
   }
 
   if (fh.type != DB_RR || fh.nblocks == 0) {
-    printf("File %s is not of DB_RR type\n", ifn);
+    printf("File %s is not of DB_RR type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -2436,7 +2437,7 @@ int ICXCross(char *ifn, char *ofn, int i0, int i1,
   }
 
   if (fh.type != DB_CX || fh.nblocks == 0) {
-    printf("File %s is not of DB_RR type\n", ifn);
+    printf("File %s is not of DB_RR type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -2605,7 +2606,7 @@ int RRCross(char *ifn, char *ofn, int i0, int i1,
   }
 
   if (fh.type != DB_RR || fh.nblocks == 0) {
-    printf("File %s is not of DB_RR type\n", ifn);
+    printf("File %s is not of DB_RR type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -2725,7 +2726,7 @@ int RRMaxwell(char *ifn, char *ofn, int i0, int i1,
   }
 
   if (fh.type != DB_RR || fh.nblocks == 0) {
-    printf("File %s is not of DB_RR type\n", ifn);
+    printf("File %s is not of DB_RR type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -2844,7 +2845,7 @@ int ICXMaxwell(char *ifn, char *ofn, int i0, int i1,
   }
 
   if (fh.type != DB_CX || fh.nblocks == 0) {
-    printf("File %s is not of DB_RR type\n", ifn);
+    printf("File %s is not of DB_RR type or have 0 records\n", ifn);
     goto DONE;
   }
 
@@ -2986,7 +2987,7 @@ int TotalRRCross(char *ifn, char *ofn, int ilev,
   }
 
   if (fh.type != DB_RR || fh.nblocks == 0) {
-    printf("File %s is not of DB_RR type\n", ifn);
+    printf("File %s is not of DB_RR type or have 0 records\n", ifn);
     goto DONE;
   }
 

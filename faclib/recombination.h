@@ -91,7 +91,7 @@ int BoundFreeOSUTA0(int m0, int kgf, int kgb, int kcf, int kcb,
 int BoundFreeOS(double *rqu, double *p, 
 		double *eb, int rec, int f, int m);
 int BoundFreeOSUTA(double *rqu, double *rqc, double *eb, 
-		   int rec, int f, int m);
+		   int rec, int f, int m, int *kb, int *qb);
 int PrepRREGrids(double eth, double emax0);
 int PrepRRHeader(RR_HEADER *h, int nele, int m0);
 void PrepAIHeader(AI_HEADER *h, int nele, double emin);
