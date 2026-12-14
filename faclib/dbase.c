@@ -70,6 +70,7 @@ static int cuta = 0;
 static int tuta = 0;
 static int itrf = 0;
 static double clock_start=0, clock_last=0;
+static double cpu_start=0, cpu_last=0;
 
 static double _tpbez[] = {0.0, 2.30258509, 2.89037176, 3.25809654,
 			  3.68887945, 3.98898405,
@@ -774,8 +775,29 @@ double ClockNow(int m) {
   return dt;
 }
 
+double CPUStart(void) {
+  return cpu_start;
+}
+
+double CPULast(void) {
+  return cpu_last;
+}
+
+double CPUNow(int m) {
+  double t = CPUTime();
+  double dt;
+  if (m%2 == 0) {
+    dt = t-cpu_start;
+  } else {
+    dt = t-cpu_last;
+  }
+  if (m < 2) cpu_last = t;
+  return dt;
+}
+  
 void PrintWallTime(char *s, int m) {
   double t = ClockNow(m);
+  double cpu = CPUNow(m);
   double ttskip = 0, ttlock = 0, mtskip = 0, mtlock = 0;
   long long tnlock = 0, mnlock = 0;
 #pragma omp parallel default(shared)
@@ -796,8 +818,8 @@ void PrintWallTime(char *s, int m) {
   double ts = TotalSize();
   double prss = PeakRSS();
   double crss = CurrentRSS();
-  printf("WallTime%d: %10.4E %9.3E/%9.3E/%9.3E %9.3E/%9.3E %9.3E/%9.3E %8lld %8lld ... %s\n",
-	 m, t, ts, crss, prss, ttskip, mtskip, ttlock, mtlock, tnlock, mnlock, s);
+  printf("WallTime%d: %10.4E/%-4.1f %9.3E/%9.3E/%9.3E %9.3E/%9.3E %9.3E/%9.3E %8lld %8lld ... %s\n",
+	 m, t, cpu/t, ts, crss, prss, ttskip, mtskip, ttlock, mtlock, tnlock, mnlock, s);
   fflush(stdout);
 }
 
@@ -846,6 +868,8 @@ int InitDBase(void) {
 
   clock_start = WallTime();
   clock_last = clock_start;
+  cpu_start = CPUTime();
+  cpu_last = cpu_last;
   for (i = 0; i < NDB; i++) {
     fheader[i].tsession = (long int) time(0);
     fheader[i].version = VERSION;

@@ -2049,7 +2049,11 @@ int SaveIonization1(int nlow, int *low, int nup, int *up, char *fn) {
     }
   }
 
-  if (SkipBlock(DB_CI)) return 0;
+  if (SkipBlock(DB_CI)) {
+    if (nufu0 > 0) free(ufu0);
+    if (nufu1 > 0) free(ufu1);
+    return 0;
+  }
     
   _ufmin0 = ufmin0;
   _ufmax0 = ufmax0;
@@ -2068,7 +2072,7 @@ int SaveIonization1(int nlow, int *low, int nup, int *up, char *fn) {
   _uf_uci = NULL;
 
   if (_nuf0 > 0 && _nuf1 > 0 && _ci_uff > 0) {
-    _ff_uci = malloc(sizeof(CI_RECORD)*_nuf0*nuf1);
+    _ff_uci = malloc(sizeof(CI_RECORD)*_nuf0*_nuf1);
     for (i = 0; i < _nuf0*_nuf1; i++) {
       _ff_uci[i].b = -1;
       _ff_uci[i].f = -1;
@@ -2079,7 +2083,7 @@ int SaveIonization1(int nlow, int *low, int nup, int *up, char *fn) {
     r = SaveIonization0(nuf0, ufu0, nuf1, ufu1, NULL);
   }
   if (_nuf0 > 0 && _nuu1 > 0) {
-    _fu_uci = malloc(sizeof(CI_RECORD)*_nuf0*nuu1);
+    _fu_uci = malloc(sizeof(CI_RECORD)*_nuf0*_nuu1);
     for (i = 0; i < _nuf0*_nuu1; i++) {
       _fu_uci[i].b = -1;
       _fu_uci[i].f = -1;
@@ -2090,7 +2094,7 @@ int SaveIonization1(int nlow, int *low, int nup, int *up, char *fn) {
     r = SaveIonization0(nuf0, ufu0, nuu1, ufu1+nuf1, NULL);
   }
   if (_nuu0 > 0 && _nuf1 > 0) {
-    _uf_uci = malloc(sizeof(CI_RECORD)*_nuu0*nuf1);
+    _uf_uci = malloc(sizeof(CI_RECORD)*_nuu0*_nuf1);
     for (i = 0; i < _nuu0*_nuf1; i++) {
       _uf_uci[i].b = -1;
       _uf_uci[i].f = -1;
@@ -2100,27 +2104,29 @@ int SaveIonization1(int nlow, int *low, int nup, int *up, char *fn) {
     }
     r = SaveIonization0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL);
   }
+  if (nufu0 > 0) free(ufu0);
+  if (nufu1 > 0) free(ufu1);
   r = SaveIonization0(nlow, low, nup, up, fn);
   if (_ff_uci) {
     for (i = 0; i < _nuf0*_nuf1; i++) {
-      free(_ff_uci[i].params);
-      free(_ff_uci[i].strength);
+      if (_ff_uci[i].params) free(_ff_uci[i].params);
+      if (_ff_uci[i].strength) free(_ff_uci[i].strength);
     }
     free(_ff_uci);
     _ff_uci = NULL;
   }
   if (_fu_uci) {
     for (i = 0; i < _nuf0*_nuu1; i++) {
-      free(_fu_uci[i].params);
-      free(_fu_uci[i].strength);
+      if (_fu_uci[i].params) free(_fu_uci[i].params);
+      if (_fu_uci[i].strength) free(_fu_uci[i].strength);
     }
     free(_fu_uci);
     _fu_uci = NULL;
   }
   if (_uf_uci) {
     for (i = 0; i < _nuu0*_nuf1; i++) {
-      free(_uf_uci[i].params);
-      free(_uf_uci[i].strength);
+      if (_uf_uci[i].params) free(_uf_uci[i].params);
+      if (_uf_uci[i].strength) free(_uf_uci[i].strength);
     }
     free(_uf_uci);
     _uf_uci = NULL;

@@ -4989,7 +4989,7 @@ static int PSavePotential(int argc, char *argv[], int argt[],
   char *fn;
   int ec;
 
-  if (argc != 1 || argc != 2) return -1;
+  if (argc != 1 && argc != 2) return -1;
   fn = argv[0];
   if (argc == 2) {
     ec = atoi(argv[1]);
@@ -5007,7 +5007,7 @@ static int PRestorePotential(int argc, char *argv[], int argt[],
   char *fn;
   int ec;
 
-  if (argc != 1 || argc != 2) return -1;
+  if (argc != 1 && argc != 2) return -1;
   fn = argv[0];
   if (argc == 2) {
     ec = atoi(argv[1]);

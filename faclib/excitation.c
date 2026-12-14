@@ -4483,7 +4483,11 @@ int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
     }
   }
 
-  if (SkipBlock(DB_CE)) return 0;
+  if (SkipBlock(DB_CE)) {
+    if (nufu0 > 0) free(ufu0);
+    if (nufu1 > 0) free(ufu1);
+    return 0;
+  }
     
   _ufmin0 = ufmin0;
   _ufmax0 = ufmax0;
@@ -4502,7 +4506,7 @@ int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
   _uf_uce = NULL;
 
   if (_nuf0 > 0 && _nuf1 > 0 && _ce_uff > 0) {
-    _ff_uce = malloc(sizeof(CE_RECORD)*_nuf0*nuf1);
+    _ff_uce = malloc(sizeof(CE_RECORD)*_nuf0*_nuf1);
     for (i = 0; i < _nuf0*_nuf1; i++) {
       _ff_uce[i].params = NULL;
       _ff_uce[i].strength = NULL;
@@ -4510,7 +4514,7 @@ int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
     r = SaveExcitation0(nuf0, ufu0, nuf1, ufu1, msub, NULL);
   }
   if (_nuf0 > 0 && _nuu1 > 0) {
-    _fu_uce = malloc(sizeof(CE_RECORD)*_nuf0*nuu1);
+    _fu_uce = malloc(sizeof(CE_RECORD)*_nuf0*_nuu1);
     for (i = 0; i < _nuf0*_nuu1; i++) {
       _fu_uce[i].params = NULL;
       _fu_uce[i].strength = NULL;
@@ -4518,34 +4522,36 @@ int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
     r = SaveExcitation0(nuf0, ufu0, nuu1, ufu1+nuf1, msub, NULL);
   }
   if (_nuu0 > 0 && _nuf1 > 0) {
-    _uf_uce = malloc(sizeof(CE_RECORD)*_nuu0*nuf1);
+    _uf_uce = malloc(sizeof(CE_RECORD)*_nuu0*_nuf1);
     for (i = 0; i < _nuu0*_nuf1; i++) {
       _uf_uce[i].params = NULL;
       _uf_uce[i].strength = NULL;
     }
     r = SaveExcitation0(nuu0, ufu0+nuf0, nuf1, ufu1, msub, NULL);
   }
+  if (nufu0 > 0) free(ufu0);
+  if (nufu1 > 0) free(ufu1);
   r = SaveExcitation0(nlow, low, nup, up, msub, fn);
   if (_ff_uce) {
     for (i = 0; i < _nuf0*_nuf1; i++) {
-      free(_ff_uce[i].params);
-      free(_ff_uce[i].strength);
+      //free(_ff_uce[i].params);
+      if (_ff_uce[i].strength) free(_ff_uce[i].strength);
     }
     free(_ff_uce);
     _ff_uce = NULL;
   }
   if (_fu_uce) {
     for (i = 0; i < _nuf0*_nuu1; i++) {
-      free(_fu_uce[i].params);
-      free(_fu_uce[i].strength);
+      //free(_fu_uce[i].params);
+      if (_fu_uce[i].strength) free(_fu_uce[i].strength);
     }
     free(_fu_uce);
     _fu_uce = NULL;
   }
   if (_uf_uce) {
     for (i = 0; i < _nuu0*_nuf1; i++) {
-      free(_uf_uce[i].params);
-      free(_uf_uce[i].strength);
+      //free(_uf_uce[i].params);
+      if(_uf_uce[i].strength) free(_uf_uce[i].strength);
     }
     free(_uf_uce);
     _uf_uce = NULL;
