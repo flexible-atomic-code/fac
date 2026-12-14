@@ -71,6 +71,7 @@ long long CWidMPI();
 void SetWidMPI(long long w);
 void ResetWidMPI(void);
 double WallTime();
+double CPUTime();
 MPID *DataMPI();
 double TimeSkip();
 double TimeLock();

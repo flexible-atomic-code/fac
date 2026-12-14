@@ -1639,6 +1639,8 @@ int SaveTransition2(int nlow, int *low, int nup, int *up,
     }
     if (nuf0*nuu0 == 0 || nuf1*nuu1 == 0) {
       if (SkipBlock(DB_TR)) {
+	if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
+	if (nufu0 > 0) free(ufu0);
 	return 0;
       }
     }
