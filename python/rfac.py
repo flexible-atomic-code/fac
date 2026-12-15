@@ -25,7 +25,7 @@ from distutils.version import LooseVersion
 import struct
 from sys import version_info
 from pfac import fac
-from pfac import const
+from pfac import const,consts
 from pfac import util
 import os, datetime
 from multiprocessing import Pool, cpu_count
@@ -1278,6 +1278,73 @@ def read_den(fn, cfg=1, rnd=4):
                 else:
                     nq = 0.0
     return cfgnr(nlq)
+
+def rbp(fn):
+    r = {}
+    with open(fn, 'rb') as f:
+        r['mode'] = struct.unpack('i', f.read(4))[0]
+        r['flag'] = struct.unpack('i', f.read(4))[0]
+        r['rcore'] = struct.unpack('i', f.read(4))[0]
+        r['nmax'] = struct.unpack('i', f.read(4))[0]
+        r['maxrp'] = struct.unpack('i', f.read(4))[0]
+        r['hxs'] = struct.unpack('d', f.read(8))[0]
+        r['ahx'] = struct.unpack('d', f.read(8))[0]
+        r['ihx'] = struct.unpack('d', f.read(8))[0]
+        r['rhx'] = struct.unpack('d', f.read(8))[0]
+        r['dhx'] = struct.unpack('d', f.read(8))[0]
+        r['bhx'] = struct.unpack('d', f.read(8))[0]
+        r['chx'] = struct.unpack('d', f.read(8))[0]
+        r['hx0'] = struct.unpack('d', f.read(8))[0]
+        r['hx1'] = struct.unpack('d', f.read(8))[0]
+        r['ratio'] = struct.unpack('d', f.read(8))[0]
+        r['asymp'] = struct.unpack('d', f.read(8))[0]
+        r['rmin'] = struct.unpack('d', f.read(8))[0]
+        r['N'] = struct.unpack('d', f.read(8))[0]
+        r['N1'] = struct.unpack('d', f.read(8))[0]
+        r['lambda'] = struct.unpack('d', f.read(8))[0]
+        r['a'] = struct.unpack('d', f.read(8))[0]
+        r['ar'] = struct.unpack('d', f.read(8))[0]
+        r['br'] = struct.unpack('d', f.read(8))[0]
+        r['ib'] = struct.unpack('i', f.read(4))[0]
+        r['ib0'] = struct.unpack('i', f.read(4))[0]
+        r['nb'] = struct.unpack('i', f.read(4))[0]
+        r['ib1'] = struct.unpack('i', f.read(4))[0]
+        r['bqp'] = struct.unpack('d', f.read(8))[0]
+        r['rb'] = struct.unpack('d', f.read(8))[0]
+        r['mps'] = struct.unpack('i', f.read(4))[0]
+        r['zps'] = struct.unpack('d', f.read(8))[0]
+        r['nps'] = struct.unpack('d', f.read(8))[0]
+        r['tps'] = struct.unpack('d', f.read(8))[0]
+        r['rps'] = struct.unpack('d', f.read(8))[0]
+        r['dps'] = struct.unpack('d', f.read(8))[0]
+        r['aps'] = struct.unpack('d', f.read(8))[0]
+        r['bps'] = struct.unpack('d', f.read(8))[0]
+        r['nbt'] = struct.unpack('d', f.read(8))[0]
+        r['nbs'] = struct.unpack('d', f.read(8))[0]
+        r['nqf'] = struct.unpack('d', f.read(8))[0]
+        r['efm'] = struct.unpack('d', f.read(8))[0]
+        r['eth'] = struct.unpack('d', f.read(8))[0]
+        r['ewd'] = struct.unpack('d', f.read(8))[0]
+        r['fps'] = struct.unpack('d', f.read(8))[0]
+        r['ups'] = struct.unpack('d', f.read(8))[0]
+        r['xps'] = struct.unpack('d', f.read(8))[0]
+        r['jps'] = struct.unpack('d', f.read(8))[0]
+        r['ips'] = struct.unpack('i', f.read(4))[0]
+        r['sturm'] = struct.unpack('d', f.read(8))[0]
+        r['nws'] = r['maxrp']*(36+3*consts.NKSEP+3*consts.NKSEP1)
+        r['dws'] = np.frombuffer(f.read(8*r['nws']), dtype=float)
+        kc = []
+        ec = []
+        while(True):
+            b = f.read(4+4+8+8)
+            if len(b) != 24:
+                break
+            i0,i1,d0,d1 = struct.unpack('iidd', b)
+            kc.append((i0,i1))
+            ec.append((d0,d1))
+        r['kc'] = np.array(kc)
+        r['ec'] = np.array(ec)
+    return r
 
 def read_pot(fn, cfg=None, header=None, rnd=4):
     if cfg is None and header is None:
