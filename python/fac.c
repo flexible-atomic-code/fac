@@ -6179,18 +6179,20 @@ static PyObject *PBreitX(PyObject *self, PyObject *args) {
  
 static PyObject *PSavePotential(PyObject *self, PyObject *args) {
   char *fn;
+  int ec;
    
   if (sfac_file) {
     SFACStatement("SavePotential", args, NULL);
     Py_INCREF(Py_None);
     return Py_None;
   }
-  
-  if (!(PyArg_ParseTuple(args, "s", &fn))) {
+
+  ec = 1;
+  if (!(PyArg_ParseTuple(args, "s|i", &fn, &ec))) {
     return NULL;
   }
 
-  SavePotential(fn);
+  SavePotential(fn, ec);
   
   Py_INCREF(Py_None);
   return Py_None;
@@ -6198,19 +6200,21 @@ static PyObject *PSavePotential(PyObject *self, PyObject *args) {
  
 static PyObject *PRestorePotential(PyObject *self, PyObject *args) {
   char *fn;
+  int ec;
    
   if (sfac_file) {
     SFACStatement("RestorePotential", args, NULL);
     Py_INCREF(Py_None);
     return Py_None;
   }
-  
-  if (!(PyArg_ParseTuple(args, "s", &fn))) {
+
+  ec = 1;
+  if (!(PyArg_ParseTuple(args, "s|i", &fn, &ec))) {
     return NULL;
   }
 
   InitFac1();
-  RestorePotential(fn);
+  RestorePotential(fn, ec);
   
   Py_INCREF(Py_None);
   return Py_None;

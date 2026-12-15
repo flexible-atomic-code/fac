@@ -945,7 +945,7 @@ void SetOrbMap(int k, int n0, int n1) {
   }
 }
 
-int RestorePotential(char *fn) {
+int RestorePotential(char *fn, int ec) {
   BFILE *f;
   int n, i, k, ng;
   
@@ -1011,26 +1011,28 @@ int RestorePotential(char *fn) {
   n = BFileRead(p->dws, sizeof(double), p->nws, f);
   p->atom = GetAtomicNucleus();
 
-  CONFIG *cfg;
-  double e, d;
-  ng = GetNumGroups();
-  if (ng > 0) {
-    while (1) {
-      n = BFileRead(&k, sizeof(int), 1, f);
-      if (n != 1) break;
-      n = BFileRead(&i, sizeof(int), 1, f);
-      if (n != 1) break;
-      cfg = GetConfigFromGroup(k, i);
-      if (cfg == NULL) continue;
-      n = BFileRead(&e, sizeof(double), 1, f);
-      if (n != 1) break;
-      n = BFileRead(&d, sizeof(double), 1, f);
-      if (n != 1) break;
-      cfg->energy = e;
-      cfg->delta = d;
+  if (ec > 0) {
+    CONFIG *cfg;
+    double e, d;
+    ng = GetNumGroups();
+    if (ng > 0) {
+      while (1) {
+	n = BFileRead(&k, sizeof(int), 1, f);
+	if (n != 1) break;
+	n = BFileRead(&i, sizeof(int), 1, f);
+	if (n != 1) break;
+	cfg = GetConfigFromGroup(k, i);
+	if (cfg == NULL) continue;
+	n = BFileRead(&e, sizeof(double), 1, f);
+	if (n != 1) break;
+	n = BFileRead(&d, sizeof(double), 1, f);
+	if (n != 1) break;
+	cfg->energy = e;
+	cfg->delta = d;
+      }
     }
   }
-      
+  
   BFileClose(f);
   ReinitRadial(2);
   ClearOrbitalTable(0);
@@ -1095,9 +1097,9 @@ void SetReferencePotential(POTENTIAL *h, POTENTIAL *p, int hlike) {
   SetPotentialVT(h);
 }
 
-int SavePotential(char *fn) {
+int SavePotential(char *fn, int ec) {
   FILE *f;
-  int n, i, k, ng;
+  int n, i, k, ng, nc;
   POTENTIAL *p = potential;
 
   if (MyRankMPI() != 0) return 0;
@@ -1108,68 +1110,73 @@ int SavePotential(char *fn) {
     return -1;
   }
 
-  n = fwrite(&p->mode, sizeof(int), 1, f);
-  n = fwrite(&p->flag, sizeof(int), 1, f);
-  n = fwrite(&p->r_core, sizeof(int), 1, f);
-  n = fwrite(&p->nmax, sizeof(int), 1, f);
-  n = fwrite(&p->maxrp, sizeof(int), 1, f);
-  n = fwrite(&p->hxs, sizeof(double), 1, f);
-  n = fwrite(&p->ahx, sizeof(double), 1, f);
-  n = fwrite(&p->ihx, sizeof(double), 1, f);
-  n = fwrite(&p->rhx, sizeof(double), 1, f);
-  n = fwrite(&p->dhx, sizeof(double), 1, f);
-  n = fwrite(&p->bhx, sizeof(double), 1, f);
-  n = fwrite(&p->chx, sizeof(double), 1, f);
-  n = fwrite(&p->hx0, sizeof(double), 1, f);
-  n = fwrite(&p->hx1, sizeof(double), 1, f);
-  n = fwrite(&p->ratio, sizeof(double), 1, f);
-  n = fwrite(&p->asymp, sizeof(double), 1, f);
-  n = fwrite(&p->rmin, sizeof(double), 1, f);
-  n = fwrite(&p->N, sizeof(double), 1, f);
-  n = fwrite(&p->N1, sizeof(double), 1, f);
-  n = fwrite(&p->lambda, sizeof(double), 1, f);
-  n = fwrite(&p->a, sizeof(double), 1, f);
-  n = fwrite(&p->ar, sizeof(double), 1, f);
-  n = fwrite(&p->br, sizeof(double), 1, f);
-  n = fwrite(&p->ib, sizeof(int), 1, f);
-  n = fwrite(&p->ib0, sizeof(int), 1, f);
-  n = fwrite(&p->nb, sizeof(int), 1, f);
-  n = fwrite(&p->ib1, sizeof(int), 1, f);
-  n = fwrite(&p->bqp, sizeof(double), 1, f);
-  n = fwrite(&p->rb, sizeof(double), 1, f);
-  n = fwrite(&p->mps, sizeof(int), 1, f);
-  n = fwrite(&p->zps, sizeof(double), 1, f);
-  n = fwrite(&p->nps, sizeof(double), 1, f);
-  n = fwrite(&p->tps, sizeof(double), 1, f);
-  n = fwrite(&p->rps, sizeof(double), 1, f);
-  n = fwrite(&p->dps, sizeof(double), 1, f);
-  n = fwrite(&p->aps, sizeof(double), 1, f);
-  n = fwrite(&p->bps, sizeof(double), 1, f);
-  n = fwrite(&p->nbt, sizeof(double), 1, f);
-  n = fwrite(&p->nbs, sizeof(double), 1, f);
-  n = fwrite(&p->nqf, sizeof(double), 1, f);
-  n = fwrite(&p->efm, sizeof(double), 1, f);
-  n = fwrite(&p->eth, sizeof(double), 1, f);
-  n = fwrite(&p->ewd, sizeof(double), 1, f);
-  n = fwrite(&p->fps, sizeof(double), 1, f);
-  n = fwrite(&p->ups, sizeof(double), 1, f);
-  n = fwrite(&p->xps, sizeof(double), 1, f);
-  n = fwrite(&p->jps, sizeof(double), 1, f);
-  n = fwrite(&p->ips, sizeof(int), 1, f);
-  n = fwrite(&p->sturm_idx, sizeof(double), 1, f);
-  n = fwrite(p->dws, sizeof(double), p->nws, f);
+  n = 0;
+  n += fwrite(&p->mode, sizeof(int), 1, f);
+  n += fwrite(&p->flag, sizeof(int), 1, f);
+  n += fwrite(&p->r_core, sizeof(int), 1, f);
+  n += fwrite(&p->nmax, sizeof(int), 1, f);
+  n += fwrite(&p->maxrp, sizeof(int), 1, f);
+  n += fwrite(&p->hxs, sizeof(double), 1, f);
+  n += fwrite(&p->ahx, sizeof(double), 1, f);
+  n += fwrite(&p->ihx, sizeof(double), 1, f);
+  n += fwrite(&p->rhx, sizeof(double), 1, f);
+  n += fwrite(&p->dhx, sizeof(double), 1, f);
+  n += fwrite(&p->bhx, sizeof(double), 1, f);
+  n += fwrite(&p->chx, sizeof(double), 1, f);
+  n += fwrite(&p->hx0, sizeof(double), 1, f);
+  n += fwrite(&p->hx1, sizeof(double), 1, f);
+  n += fwrite(&p->ratio, sizeof(double), 1, f);
+  n += fwrite(&p->asymp, sizeof(double), 1, f);
+  n += fwrite(&p->rmin, sizeof(double), 1, f);
+  n += fwrite(&p->N, sizeof(double), 1, f);
+  n += fwrite(&p->N1, sizeof(double), 1, f);
+  n += fwrite(&p->lambda, sizeof(double), 1, f);
+  n += fwrite(&p->a, sizeof(double), 1, f);
+  n += fwrite(&p->ar, sizeof(double), 1, f);
+  n += fwrite(&p->br, sizeof(double), 1, f);
+  n += fwrite(&p->ib, sizeof(int), 1, f);
+  n += fwrite(&p->ib0, sizeof(int), 1, f);
+  n += fwrite(&p->nb, sizeof(int), 1, f);
+  n += fwrite(&p->ib1, sizeof(int), 1, f);
+  n += fwrite(&p->bqp, sizeof(double), 1, f);
+  n += fwrite(&p->rb, sizeof(double), 1, f);
+  n += fwrite(&p->mps, sizeof(int), 1, f);
+  n += fwrite(&p->zps, sizeof(double), 1, f);
+  n += fwrite(&p->nps, sizeof(double), 1, f);
+  n += fwrite(&p->tps, sizeof(double), 1, f);
+  n += fwrite(&p->rps, sizeof(double), 1, f);
+  n += fwrite(&p->dps, sizeof(double), 1, f);
+  n += fwrite(&p->aps, sizeof(double), 1, f);
+  n += fwrite(&p->bps, sizeof(double), 1, f);
+  n += fwrite(&p->nbt, sizeof(double), 1, f);
+  n += fwrite(&p->nbs, sizeof(double), 1, f);
+  n += fwrite(&p->nqf, sizeof(double), 1, f);
+  n += fwrite(&p->efm, sizeof(double), 1, f);
+  n += fwrite(&p->eth, sizeof(double), 1, f);
+  n += fwrite(&p->ewd, sizeof(double), 1, f);
+  n += fwrite(&p->fps, sizeof(double), 1, f);
+  n += fwrite(&p->ups, sizeof(double), 1, f);
+  n += fwrite(&p->xps, sizeof(double), 1, f);
+  n += fwrite(&p->jps, sizeof(double), 1, f);
+  n += fwrite(&p->ips, sizeof(int), 1, f);
+  n += fwrite(&p->sturm_idx, sizeof(double), 1, f);
+  n += fwrite(p->dws, sizeof(double), p->nws, f);
 
-  CONFIG_GROUP *g;
-  CONFIG *cfg;
-  ng = GetNumGroups();
-  for (k = 0; k < ng; k++) {
-    g = GetGroup(k);
-    for (i = 0; i < g->n_cfgs; i++) {
-      cfg = (CONFIG *) ArrayGet(&(g->cfg_list), i);
-      n = fwrite(&k, sizeof(int), 1, f);
-      n = fwrite(&i, sizeof(int), 1, f);
-      n = fwrite(&(cfg->energy), sizeof(double), 1, f);
-      n = fwrite(&(cfg->delta), sizeof(double), 1, f);
+  if (ec > 0) {
+    CONFIG_GROUP *g;
+    CONFIG *cfg;
+    ng = GetNumGroups();
+    nc = 0;
+    for (k = 0; k < ng; k++) {
+      g = GetGroup(k);
+      nc += g->n_cfgs;
+      for (i = 0; i < g->n_cfgs; i++) {
+	cfg = (CONFIG *) ArrayGet(&(g->cfg_list), i);
+	n += fwrite(&k, sizeof(int), 1, f);
+	n += fwrite(&i, sizeof(int), 1, f);
+	n += fwrite(&(cfg->energy), sizeof(double), 1, f);
+	n += fwrite(&(cfg->delta), sizeof(double), 1, f);
+      }
     }
   }
   
@@ -3894,7 +3901,7 @@ int OptimizeILoop(AVERAGE_CONFIG *acfg, int iter, int miter,
 	sprintf(ifn, "iter%d.pot", iter);
 	GetPotential(ifn, 0);
 	sprintf(ifn, "iter%d.bpt", iter);
-	SavePotential(ifn);
+	SavePotential(ifn, 1);
 	//sprintf(ifn, "iter%d.wfn", iter);
 	//WaveFuncTableOrb(ifn, GetOrbital(OrbitalIndex(2, -1, 0.0)));
       }
@@ -4839,7 +4846,7 @@ void AverageAtom(char *pref, int m, double d0, double t, double ztol) {
   sprintf(sfn, "%s.dos", pref);
   GetPotential(pfn, 0);
   sprintf(pfn, "%s.bpt", pref);
-  SavePotential(pfn);
+  SavePotential(pfn, 0);
   FILE *f;
   f = fopen(dfn, "w");
   if (f == NULL) {
@@ -5620,7 +5627,7 @@ int SolveDirac(ORBITAL *orb) {
     //*ix =0;
     average_config.n_shells = -average_config.n_shells;
     GetPotential("error.pot", 0);
-    SavePotential("error.bpt");
+    SavePotential("error.bpt", 1);
     if (err < -1 && orb->wfun != NULL) {
       orb->isol=10;
       orb->ilast = potential->maxrp-1;
@@ -6407,8 +6414,9 @@ int ConfigEnergy(int m, int mr, int ng, int *kg) {
       if (md == 0) {
 	if (_config_energy_psr == 2) {
 	  sprintf(pfn, "%s%s.pot", _config_energy_pfn, sid);
-	  if (RestorePotential(pfn) < 0) {
+	  if (RestorePotential(pfn, 0) < 0) {
 	    ReinitRadial(1);
+	    potential->flag = 0;
 	    ClearOrbitalTable(0);
 	    continue;
 	  }
@@ -6420,13 +6428,17 @@ int ConfigEnergy(int m, int mr, int ng, int *kg) {
 	  k = OptimizeRadial(ngp, gp, -1, NULL, 1);
 	  if (k < 0) {
 	    ReinitRadial(1);
+	    potential->flag = 0;
 	    ClearOrbitalTable(0);
 	    continue;
 	  }
 	  if (mr > 0) RefineRadial(mr, 0, 0, -1);
 	  if (_config_energy_psr == 1) {
 	    sprintf(pfn, "%s%s.pot", _config_energy_pfn, sid);
-	    SavePotential(pfn);
+	    SavePotential(pfn, 0);
+	  } else if (_config_energy_psr == 3) {
+	    sprintf(pfn, "%s%sa.pot", _config_energy_pfn, sid);
+	    GetPotential(pfn, 0);
 	  }
 	}
       }
@@ -6436,21 +6448,26 @@ int ConfigEnergy(int m, int mr, int ng, int *kg) {
 	  if (md > 0) {
 	    if (_config_energy_psr == 2) {
 	      sprintf(pfn, "%s%s%d.pot", _config_energy_pfn, g->name, i);
-	      if (RestorePotential(pfn) < 0) {
+	      if (RestorePotential(pfn, 0) < 0) {
 		ReinitRadial(1);
+		potential->flag = 0;
 		ClearOrbitalTable(0);
 		continue;
 	      }
 	    } else {
 	      if (OptimizeRadial(1, gp+k, i, NULL, 1) < 0) {
 		ReinitRadial(1);
+		potential->flag = 0;
 		ClearOrbitalTable(0);
 		continue;
 	      }
 	      if (mr > 0) RefineRadial(mr, 0, 0, -1);
 	      if (_config_energy_psr == 1) {
 		sprintf(pfn, "%s%s%d.pot", _config_energy_pfn, g->name, i);
-		SavePotential(pfn);
+		SavePotential(pfn, 0);
+	      } else if (_config_energy_psr == 3) {
+		sprintf(pfn, "%s%s%da.pot", _config_energy_pfn, g->name, i);
+		GetPotential(pfn, 0);
 	      }
 	    }
 	  }
@@ -6459,12 +6476,14 @@ int ConfigEnergy(int m, int mr, int ng, int *kg) {
 	  cfg->energy = e0;
 	  if (md > 0) {
 	    ReinitRadial(1);
+	    potential->flag = 0;
 	    ClearOrbitalTable(0);
 	  }
 	}
       }
       if (md == 0) {
 	ReinitRadial(1);
+	potential->flag = 0;
 	ClearOrbitalTable(0);
       }
       if (og) free(gp);      
@@ -6492,7 +6511,7 @@ int ConfigEnergy(int m, int mr, int ng, int *kg) {
 	    e0 = AverageEnergyConfigMode(cfg, md1);
 	    cfg->delta = cfg->energy - e0;	
 	    if (optimize_control.iprint & (1<<3)) {
-	      MPrintf(-1, "ConfigEnergy1: %d %d %d %d %g %g %g %s\n", 
+	      MPrintf(-1, "ConfigEnergy1: %2d %2d %3d %3d %13.6E %13.6E %13.6E %s\n", 
 		      md, md1, kk, i, cfg->energy, e0, cfg->delta, g->name);
 	    }
 	  }

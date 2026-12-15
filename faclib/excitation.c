@@ -2278,7 +2278,7 @@ void PrepCEUTA(int nmin0, int nmax0, int nmin1, int nmax1, int kmin, int kmax) {
 
 int CollisionStrengthUTA(double *qkt, double *params,
 			 double *e, double *bethe,
-			 int lower, int upper, int *tyo) {  
+			 int lower, int upper, int lower0, int *tyo) {  
   LEVEL *lev1, *lev2;
   SYMMETRY *sym, *symf;
   STATE *s, *sf;
@@ -2349,7 +2349,9 @@ int CollisionStrengthUTA(double *qkt, double *params,
 	for (ie = 0; ie < n_egrid1; ie++) {
 	  qkc[ie] += wb*rr->strength[ie];
 	}
-	be0 += wb*ibe0;
+	if (ibe0 > 0) {
+	  be0 += wb*ibe0;
+	}
       }
     }
   } else if (lev1->n_basis == 0 && lev2->n_basis == 0) {
@@ -2392,7 +2394,9 @@ int CollisionStrengthUTA(double *qkt, double *params,
       for (ie = 0; ie < n_egrid1; ie++) {
 	qkc[ie] += wb*qki[ie];
       }
-      be0 += wb*ibe0;
+      if (ibe0 > 0) {
+	be0 += wb*ibe0;
+      }
     }
   } else if (_ce_uff < 0 && lev2->n_basis > 0) {
     sym = GetSymmetry(lev2->pj);
@@ -2427,7 +2431,9 @@ int CollisionStrengthUTA(double *qkt, double *params,
       for (ie = 0; ie < n_egrid1; ie++) {
 	qkc[ie] += wb*qki[ie];
       }
-      be0 += wb*ibe0;
+      if (ibe0 > 0) {
+	be0 += wb*ibe0;
+      }
     }    
   } else if (lev1->n_basis > 0) {
     sym = GetSymmetry(lev1->pj);
@@ -2439,10 +2445,17 @@ int CollisionStrengthUTA(double *qkt, double *params,
     for (t = 0; t < lev1->n_basis; t++) {
       s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
       cfg = GetConfig(s);
-      iuf = cfg->iulev - _ufmin0;
-      iuu = upper - _uumin1;
-      u = iuu*_nuf0 + iuf;
-      rr = &_fu_uce[u];
+      if (lower == lower0) {
+	iuf = cfg->iulev - _ufmin0;
+	iuu = upper - _uumin1;
+	u = iuu*_nuf0 + iuf;      
+	rr = &_fu_uce[u];
+      } else {
+	iuf = cfg->iulev - _ufmin1;
+	iuu = upper - _uumin0;
+	u = iuu*_nuf1 + iuf;
+	rr = &_uf_uce[u];
+      }
       if (rr->strength == NULL) continue;
       ty = rr->nsub;
       ibe0 = rr->bethe;
@@ -2455,7 +2468,9 @@ int CollisionStrengthUTA(double *qkt, double *params,
       for (ie = 0; ie < n_egrid1; ie++) {
 	qkc[ie] += wb*rr->strength[ie];
       }
-      be0 += wb*ibe0;
+      if (ibe0 > 0) {
+	be0 += wb*ibe0;
+      }
     }
   } else if (lev2->n_basis > 0) {
     sym = GetSymmetry(lev2->pj);
@@ -2466,11 +2481,18 @@ int CollisionStrengthUTA(double *qkt, double *params,
     for (ie = 0; ie < n_egrid1; ie++) qkc[ie] = 0.0;
     for (t = 0; t < lev2->n_basis; t++) {
       s = (STATE *) ArrayGet(&(sym->states), lev2->basis[t]);
-      cfg = GetConfig(s);      
-      iuf = cfg->iulev - _ufmin1;
-      iuu = lower - _uumin0;
-      u = iuu*_nuf1 + iuf;
-      rr = &_uf_uce[u];
+      cfg = GetConfig(s);
+      if (lower == lower0) {
+	iuf = cfg->iulev - _ufmin1;
+	iuu = lower - _uumin0;
+	u = iuu*_nuf1 + iuf;
+	rr = &_uf_uce[u];
+      } else {
+	iuf = cfg->iulev - _ufmin0;
+	iuu = lower - _uumin1;
+	u = iuu*_nuf0 + iuf;      
+	rr = &_fu_uce[u];
+      }
       if (rr->strength == NULL) continue;
       ty = rr->nsub;
       ibe0 = rr->bethe;
@@ -2483,7 +2505,9 @@ int CollisionStrengthUTA(double *qkt, double *params,
       for (ie = 0; ie < n_egrid1; ie++) {
 	qkc[ie] += wb*rr->strength[ie];
       }
-      be0 += wb*ibe0;
+      if (ibe0 > 0) {
+	be0 += wb*ibe0;
+      }
     }    
   }
     
@@ -3771,7 +3795,8 @@ void ProcessCECache(int msub, int iuta, TFILE *f) {
       iup = cecache.up[ic];
       int type;
       if (iuta) {
-	k = CollisionStrengthUTA(qkc, params, &e, bethe, ilow, iup, &type);
+	k = CollisionStrengthUTA(qkc, params, &e, bethe,
+				 ilow, iup, ilow, &type);
       } else {
 	k = CollisionStrength(qkc, params, &e, bethe, ilow, iup, msub);
       }
@@ -4244,7 +4269,8 @@ int SaveExcitation0(int nlow, int *low, int nup, int *up, int msub, char *fn) {
 	if (IsPreloadedCE(ilow, iup)) continue;
 	int type;
 	if (iuta) {
-	  k = CollisionStrengthUTA(qkc, params, &e, bethe, ilow, iup, &type);
+	  k = CollisionStrengthUTA(qkc, params, &e, bethe,
+				   ilow, iup, ilow0, &type);
 	} else {
 	  k = CollisionStrength(qkc, params, &e, bethe, ilow, iup, msub); 
 	}
@@ -4302,9 +4328,9 @@ int SaveExcitation0(int nlow, int *low, int nup, int *up, int msub, char *fn) {
 	    WriteCERecord(f, &r);
 	  }
 	} else {	  
-	  if (ilow < 0 && iup >= 0) {
-	    iuf = -(ilow+1);
-	    iuu = iup;
+	  if (ilow0 < 0 && iup0 >= 0) {
+	    iuf = -(ilow0+1);
+	    iuu = iup0;
 	    iuf -= _ufmin0;
 	    iuu -= _uumin1;
 	    u = iuu*_nuf0 + iuf;
@@ -4314,9 +4340,9 @@ int SaveExcitation0(int nlow, int *low, int nup, int *up, int msub, char *fn) {
 	    for (ie = 0; ie < n_egrid1; ie++) {
 	      _fu_uce[u].strength[ie] = qkc[ie];
 	    }
-	  } else if (ilow >= 0 && iup < 0) {	    
-	    iuf = -(iup+1);
-	    iuu = ilow;
+	  } else if (ilow0 >= 0 && iup0 < 0) {	    
+	    iuf = -(iup0+1);
+	    iuu = ilow0;
 	    iuf -= _ufmin1;
 	    iuu -= _uumin0;
 	    u = iuu*_nuf1 + iuf;
@@ -4326,9 +4352,9 @@ int SaveExcitation0(int nlow, int *low, int nup, int *up, int msub, char *fn) {
 	    for (ie = 0; ie < n_egrid1; ie++) {
 	      _uf_uce[u].strength[ie] = qkc[ie];
 	    }
-	  } else if (ilow < 0 && iup < 0) {
-	    iuf = -(ilow+1);
-	    iuu = -(iup+1);
+	  } else if (ilow0 < 0 && iup0 < 0) {
+	    iuf = -(ilow0+1);
+	    iuu = -(iup0+1);
 	    iuf -= _ufmin0;
 	    iuu -= _ufmin1;
 	    u = iuu*_nuf0 + iuf;
@@ -4429,7 +4455,7 @@ int SaveExcitation0(int nlow, int *low, int nup, int *up, int msub, char *fn) {
   return 0;
 }
 
-int SaveExcitation(int nlow, int *low, int nup, int *up, int msub, char *fn) {
+int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
   int i, r;
 
   if (!IsUTA() || _ce_uff < 0 || msub > 0) {
@@ -4457,7 +4483,11 @@ int SaveExcitation(int nlow, int *low, int nup, int *up, int msub, char *fn) {
     }
   }
 
-  if (SkipBlock(DB_CE)) return 0;
+  if (SkipBlock(DB_CE)) {
+    if (nufu0 > 0) free(ufu0);
+    if (nufu1 > 0) free(ufu1);
+    return 0;
+  }
     
   _ufmin0 = ufmin0;
   _ufmax0 = ufmax0;
@@ -4476,7 +4506,7 @@ int SaveExcitation(int nlow, int *low, int nup, int *up, int msub, char *fn) {
   _uf_uce = NULL;
 
   if (_nuf0 > 0 && _nuf1 > 0 && _ce_uff > 0) {
-    _ff_uce = malloc(sizeof(CE_RECORD)*_nuf0*nuf1);
+    _ff_uce = malloc(sizeof(CE_RECORD)*_nuf0*_nuf1);
     for (i = 0; i < _nuf0*_nuf1; i++) {
       _ff_uce[i].params = NULL;
       _ff_uce[i].strength = NULL;
@@ -4484,7 +4514,7 @@ int SaveExcitation(int nlow, int *low, int nup, int *up, int msub, char *fn) {
     r = SaveExcitation0(nuf0, ufu0, nuf1, ufu1, msub, NULL);
   }
   if (_nuf0 > 0 && _nuu1 > 0) {
-    _fu_uce = malloc(sizeof(CE_RECORD)*_nuf0*nuu1);
+    _fu_uce = malloc(sizeof(CE_RECORD)*_nuf0*_nuu1);
     for (i = 0; i < _nuf0*_nuu1; i++) {
       _fu_uce[i].params = NULL;
       _fu_uce[i].strength = NULL;
@@ -4492,34 +4522,36 @@ int SaveExcitation(int nlow, int *low, int nup, int *up, int msub, char *fn) {
     r = SaveExcitation0(nuf0, ufu0, nuu1, ufu1+nuf1, msub, NULL);
   }
   if (_nuu0 > 0 && _nuf1 > 0) {
-    _uf_uce = malloc(sizeof(CE_RECORD)*_nuu0*nuf1);
+    _uf_uce = malloc(sizeof(CE_RECORD)*_nuu0*_nuf1);
     for (i = 0; i < _nuu0*_nuf1; i++) {
       _uf_uce[i].params = NULL;
       _uf_uce[i].strength = NULL;
     }
     r = SaveExcitation0(nuu0, ufu0+nuf0, nuf1, ufu1, msub, NULL);
   }
+  if (nufu0 > 0) free(ufu0);
+  if (nufu1 > 0) free(ufu1);
   r = SaveExcitation0(nlow, low, nup, up, msub, fn);
   if (_ff_uce) {
     for (i = 0; i < _nuf0*_nuf1; i++) {
-      free(_ff_uce[i].params);
-      free(_ff_uce[i].strength);
+      //free(_ff_uce[i].params);
+      if (_ff_uce[i].strength) free(_ff_uce[i].strength);
     }
     free(_ff_uce);
     _ff_uce = NULL;
   }
   if (_fu_uce) {
     for (i = 0; i < _nuf0*_nuu1; i++) {
-      free(_fu_uce[i].params);
-      free(_fu_uce[i].strength);
+      //free(_fu_uce[i].params);
+      if (_fu_uce[i].strength) free(_fu_uce[i].strength);
     }
     free(_fu_uce);
     _fu_uce = NULL;
   }
   if (_uf_uce) {
     for (i = 0; i < _nuu0*_nuf1; i++) {
-      free(_uf_uce[i].params);
-      free(_uf_uce[i].strength);
+      //free(_uf_uce[i].params);
+      if(_uf_uce[i].strength) free(_uf_uce[i].strength);
     }
     free(_uf_uce);
     _uf_uce = NULL;
@@ -4539,7 +4571,30 @@ int SaveExcitation(int nlow, int *low, int nup, int *up, int msub, char *fn) {
   
   return r;
 }
-  
+
+int SaveExcitation(int nlow, int *low, int nup, int *up, int msub, char *fn) {
+  int nf0, nf1, r;
+  nf0 = SortLevelUFS(nlow, low);
+  nf1 = SortLevelUFS(nup, up);
+  if (nf0 > 0) {
+    if (nf1 > 0) {
+      r = SaveExcitation1(nf0, low, nf1, up, msub, fn);
+    }
+    if (nf1 < nup) {
+      r = SaveExcitation1(nf0, low, nup-nf1, up+nf1, msub, fn);
+    }
+  }
+  if (nf0 < nlow) {
+    if (nf1 > 0) {
+      r = SaveExcitation1(nlow-nf0, low+nf0, nf1, up, msub, fn);
+    }
+    if (nf1 < nup) {
+      r = SaveExcitation1(nlow-nf0, low+nf0, nup-nf1, up+nf1, msub, fn);
+    }
+  }
+  return r;
+}
+
 int SaveExcitationEB(int nlow0, int *low0, int nup0, int *up0, char *fn) {
   int nlow, *low, nup, *up;
   int i, j, k, n, m, ie;

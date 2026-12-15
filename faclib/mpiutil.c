@@ -369,6 +369,10 @@ double WallTime() {
 #endif
 }
 
+double CPUTime() {
+  return ((double)clock())/CLOCKS_PER_SEC;
+}
+
 BFILE *BFileOpen(char *fn, char *md, int nb) {  
   BFILE *bf;  
   bf = malloc(sizeof(BFILE));  

@@ -3688,8 +3688,8 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
   return 0;
 }
 
-int SaveRecRR(int nlow, int *low, int nup, int *up, 
-	      char *fn, int m0) {
+int SaveRecRR1(int nlow, int *low, int nup, int *up, 
+	       char *fn, int m0) {
   int i, r;
 
   if (!IsUTA() || _rr_uff < 0) {
@@ -3717,7 +3717,11 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
     }
   }
 
-  if (SkipBlock(DB_RR)) return 0;
+  if (SkipBlock(DB_RR)) {
+    if (nufu0 > 0) free(ufu0);
+    if (nufu1 > 0) free(ufu1);
+    return 0;
+  }
     
   _ufmin0 = ufmin0;
   _ufmax0 = ufmax0;
@@ -3736,7 +3740,7 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
   _uf_urr = NULL;
 
   if (_nuf0 > 0 && _nuf1 > 0 && _rr_uff > 0) {
-    _ff_urr = malloc(sizeof(RR_RECORD)*_nuf0*nuf1);
+    _ff_urr = malloc(sizeof(RR_RECORD)*_nuf0*_nuf1);
     for (i = 0; i < _nuf0*_nuf1; i++) {
       _ff_urr[i].b = -1;
       _ff_urr[i].f = -1;
@@ -3747,7 +3751,7 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
     r = SaveRecRR0(nuf0, ufu0, nuf1, ufu1, NULL, m0);
   }
   if (_nuf0 > 0 && _nuu1 > 0) {
-    _fu_urr = malloc(sizeof(RR_RECORD)*_nuf0*nuu1);
+    _fu_urr = malloc(sizeof(RR_RECORD)*_nuf0*_nuu1);
     for (i = 0; i < _nuf0*_nuu1; i++) {
       _fu_urr[i].b = -1;
       _fu_urr[i].f = -1;
@@ -3758,7 +3762,7 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
     r = SaveRecRR0(nuf0, ufu0, nuu1, ufu1+nuf1, NULL, m0);
   }
   if (_nuu0 > 0 && _nuf1 > 0) {
-    _uf_urr = malloc(sizeof(RR_RECORD)*_nuu0*nuf1);
+    _uf_urr = malloc(sizeof(RR_RECORD)*_nuu0*_nuf1);
     for (i = 0; i < _nuu0*_nuf1; i++) {
       _uf_urr[i].b = -1;
       _uf_urr[i].f = -1;
@@ -3768,27 +3772,29 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
     }
     r = SaveRecRR0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL, m0);
   }
+  if (nufu0 > 0) free(ufu0);
+  if (nufu1 > 0) free(ufu1);
   r = SaveRecRR0(nlow, low, nup, up, fn, m0);
   if (_ff_urr) {
     for (i = 0; i < _nuf0*_nuf1; i++) {
-      free(_ff_urr[i].params);
-      free(_ff_urr[i].strength);
+      //free(_ff_urr[i].params);
+      if (_ff_urr[i].strength) free(_ff_urr[i].strength);
     }
     free(_ff_urr);
     _ff_urr = NULL;
   }
   if (_fu_urr) {
     for (i = 0; i < _nuf0*_nuu1; i++) {
-      free(_fu_urr[i].params);
-      free(_fu_urr[i].strength);
+      //free(_fu_urr[i].params);
+      if (_fu_urr[i].strength) free(_fu_urr[i].strength);
     }
     free(_fu_urr);
     _fu_urr = NULL;
   }
   if (_uf_urr) {
     for (i = 0; i < _nuu0*_nuf1; i++) {
-      free(_uf_urr[i].params);
-      free(_uf_urr[i].strength);
+      //free(_uf_urr[i].params);
+      if (_uf_urr[i].strength) free(_uf_urr[i].strength);
     }
     free(_uf_urr);
     _uf_urr = NULL;
@@ -3809,6 +3815,32 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
   return r;
 }
   
+int SaveRecRR(int nlow, int *low, int nup, int *up, 
+	      char *fn, int m0) {
+  
+  int nf0 = SortLevelUFS(nlow, low);
+  int nf1 = SortLevelUFS(nup, up);
+
+  int r;
+  if (nf0 > 0) {
+    if (nf1 > 0) {
+      r = SaveRecRR1(nf0, low, nf1, up, fn, m0);
+    }
+    if (nf1 < nup) {
+      r = SaveRecRR1(nf0, low, nup-nf1, up+nf1, fn, m0);
+    }
+  }
+  if (nf0 < nlow) {
+    if (nf1 > 0) {
+      r = SaveRecRR1(nlow-nf0, low+nf0, nf1, up, fn, m0);
+    }
+    if (nf1 < nup) {
+      r = SaveRecRR1(nlow-nf0, low+nf0, nup-nf1, up+nf1, fn, m0);
+    }
+  }
+  return r;
+}
+
 int SaveAI0(int nlow, int *low, int nup, int *up, char *fn, 
 	    double eref, int msub) {
 #ifdef PERFORM_STATISTICS
@@ -4163,8 +4195,8 @@ int SaveAI0(int nlow, int *low, int nup, int *up, char *fn,
   return 0;
 }
 
-int SaveAI(int nlow, int *low, int nup, int *up, char *fn, 
-	   double eref, int msub) {
+int SaveAI1(int nlow, int *low, int nup, int *up, char *fn, 
+	    double eref, int msub) {
   int i, r;
   
   if (!IsUTA() || _ai_uff < 0 || msub > 0) {
@@ -4192,7 +4224,11 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
     }
   }
 
-  if (SkipBlock(DB_AI)) return 0;
+  if (SkipBlock(DB_AI)) {
+    if (nufu0 > 0) free(ufu0);
+    if (nufu1 > 0) free(ufu1);
+    return 0;
+  }
   
   _ufmin0 = ufmin0;
   _ufmax0 = ufmax0;
@@ -4210,8 +4246,8 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
   _fu_uai = NULL;
   _uf_uai = NULL;
   if (_nuf0 > 0 && _nuf1 > 0 && _ai_uff > 0) {
-    _ff_uai = malloc(sizeof(double)*_nuf0*nuf1);
-    for (i = 0; i < _nuf0*nuf1; i++) _ff_uai[i] = 0.0;
+    _ff_uai = malloc(sizeof(double)*_nuf0*_nuf1);
+    for (i = 0; i < _nuf0*_nuf1; i++) _ff_uai[i] = 0.0;
     r = SaveAI0(nuf0, ufu0, nuf1, ufu1, NULL, 0.0, 0);
   }
   if (_nuf0 > 0 && _nuu1 > 0) {
@@ -4224,6 +4260,8 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
     for (i = 0; i < _nuu0*_nuf1; i++) _uf_uai[i] = 0.0;
     r = SaveAI0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL, 0.0, 0);
   }
+  if (nufu0 > 0) free(ufu0);
+  if (nufu1 > 0) free(ufu1);
   r = SaveAI0(nlow, low, nup, up, fn, eref, msub);
   _ufmin0 = 0;
   _ufmax0 = -1;
@@ -4244,6 +4282,31 @@ int SaveAI(int nlow, int *low, int nup, int *up, char *fn,
   _fu_uai = NULL;
   _uf_uai = NULL;
   
+  return r;
+}
+
+int SaveAI(int nlow, int *low, int nup, int *up, char *fn, 
+	   double eref, int msub) {
+  int nf0 = SortLevelUFS(nlow, low);
+  int nf1 = SortLevelUFS(nup, up);
+
+  int r;
+  if (nf0 > 0) {
+    if (nf1 > 0) {
+      r = SaveAI1(nf0, low, nf1, up, fn, eref, msub);
+    }
+    if (nf1 < nup) {
+      r = SaveAI1(nf0, low, nup-nf1, up+nf1, fn, eref, msub);
+    }
+  }
+  if (nf0 < nlow) {
+    if (nf1 > 0) {
+      r = SaveAI1(nlow-nf0, low+nf0, nf1, up, fn, eref, msub);
+    }
+    if (nf1 < nup) {
+      r = SaveAI1(nlow-nf0, low+nf0, nup-nf1, up+nf1, fn, eref, msub);
+    }
+  }
   return r;
 }
 

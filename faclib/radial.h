@@ -219,8 +219,8 @@ int TestIntegrate(void);
 double IntRadJn(int n0, int k0, double e0,
 		int n1, int k1, double e1,
 		int n, int m, char *fn);
-int RestorePotential(char *fn);
-int SavePotential(char *fn);
+int RestorePotential(char *fn, int ec);
+int SavePotential(char *fn, int ec);
 int ModifyPotential(char *fn);
 void OptimizeModSE(int n, int ka, double dr, int ni);
 void RemoveOrbitalLock(void);

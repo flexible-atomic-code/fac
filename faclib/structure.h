@@ -294,6 +294,7 @@ int IdxGroundIon(int k);
 double EGroundIon(int k);
 LEVEL *LevGroundIon(int k);
 void ShiftDiagEnergy(char *g, double de);
+int SortLevelUFS(int n, int *lev);
 
 #endif
 

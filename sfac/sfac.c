@@ -4987,11 +4987,17 @@ static int PPrintNucleus(int argc, char *argv[], int argt[],
 static int PSavePotential(int argc, char *argv[], int argt[], 
 			  ARRAY *variables) {
   char *fn;
+  int ec;
 
-  if (argc != 1) return -1;
+  if (argc != 1 && argc != 2) return -1;
   fn = argv[0];
+  if (argc == 2) {
+    ec = atoi(argv[1]);
+  } else {
+    ec = 1;
+  }
   
-  SavePotential(fn);
+  SavePotential(fn, ec);
 
   return 0;
 }
@@ -4999,13 +5005,19 @@ static int PSavePotential(int argc, char *argv[], int argt[],
 static int PRestorePotential(int argc, char *argv[], int argt[], 
 			  ARRAY *variables) {
   char *fn;
+  int ec;
 
-  if (argc != 1) return -1;
+  if (argc != 1 && argc != 2) return -1;
   fn = argv[0];
+  if (argc == 2) {
+    ec = atoi(argv[1]);
+  } else {
+    ec = 1;
+  }
   
   InitFac1();
   
-  RestorePotential(fn);
+  RestorePotential(fn, ec);
 
   return 0;
 } 
