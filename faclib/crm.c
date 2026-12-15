@@ -4356,17 +4356,25 @@ double BlockRelaxation(int iter) {
 }
 
 void PrintIB(FILE *f, int i) {
-  int n, k;
-  double na, zb;
+  int n, k, k0, k1;
+  double na, zb, te, de;
   ION *ion;
-  
+
+  te = EleMaxwellTemp();
+  de = electron_density*1e10;
   na = ion0.nt;
   zb = ion0.nt*(ion0.atom-ion0.nele);
   for (k = ions->dim-1; k >= 0; k--) {
     ion = (ION *) ArrayGet(ions, k);
     na += ion->nt;
     zb += ion->nt*(ion0.atom-ion->nele);
+    if (k == ions->dim-1) {
+      k1 = ion->nele;
+    } else if (k == 0) {
+      k0 = ion->nele;
+    }
   }
+  k0--;
   zb /= na;
   for (n = 0; n <= _vnmx; n++) {
     fprintf(f, "%5s %11d", "ci", n);
@@ -4447,7 +4455,8 @@ void PrintIB(FILE *f, int i) {
     }
     fprintf(f, "\n");
   }
-  fprintf(f, "%5s %11d %11.4E %11.4E\n", "zbar", i, na, zb);
+  fprintf(f, "%5s %11d %11.4E %11.4E %11.4E %11.4E %11d %11d %11d\n", "zbar",
+	  i, te, de, na, zb, (int)ion0.atom, k0, k1);
   char sbuf[2048], ibuf[64];
   if (ProcID() >= 0) {
     sprintf(sbuf, "pid=%06d %5d %11.4E", ProcID(), i, ion0.nt/na);
