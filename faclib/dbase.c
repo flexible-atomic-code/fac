@@ -67,7 +67,6 @@ static double _eground[N_ELEMENTS1];
 static int iuta = 0;
 static int utaci = 1;
 static int cuta = 0;
-static int tuta = 0;
 static int itrf = 0;
 static double clock_start=0, clock_last=0;
 static double cpu_start=0, cpu_last=0;
@@ -253,10 +252,6 @@ void SetUTA(int m, int mci) {
     cuta = m;
   }
   if (mci >= 0) utaci = mci;
-}
-
-int TransUTA(void) {
-  return tuta;
 }
 
 int IsUTA(void) {
@@ -12362,10 +12357,6 @@ void SetOptionDBase(char *s, char *sp, int ip, double dp) {
   }
   if (0 == strcmp(s, "dbase:adj_ip")) {
     _adj_ip = ip;
-    return;
-  }
-  if (0 == strcmp(s, "dbase:tuta")) {
-    tuta = ip;
     return;
   }
   if (0 == strcmp(s, "dbase:nilast")) {

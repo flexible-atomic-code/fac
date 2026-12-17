@@ -62,13 +62,22 @@ typedef struct {
   int k1;
 } TR_UTA;
 
-static int _ufmin = 0;
-static int _ufmax = -1;
-static int _nuf_tr = 0;
-static int _uumin = 0;
-static int _uumax = -1;
-static int _nuu_tr = 0;
-static TR_UTA *_ufuu_tr = NULL;
+static int _tr_uff = 0;
+static int _ufmin0 = 0;
+static int _ufmax0 = -1;
+static int _ufmin1 = 0;
+static int _ufmax1 = -1;
+static int _uumin0 = 0;
+static int _uumax0 = -1;
+static int _uumin1 = 0;
+static int _uumax1 = -1;
+static int _nuf0 = 0;
+static int _nuf1 = 0;
+static int _nuu0 = 0;
+static int _nuu1 = 0;
+static TR_UTA *_ff_utr = NULL;
+static TR_UTA *_fu_utr = NULL;
+static TR_UTA *_uf_utr = NULL;
 
 static int _sfu_nmax = 0;
 static int _sfu_ke = 0;
@@ -147,8 +156,8 @@ int GetTransitionMode(void) {
 
 int TRMultipoleUTA0I(double *strength, TR_EXTRA *rx, INTERACT_DATUM *idatum,
 		     int m0, int k0, int k1, int p1, int p2, int j1, int j2,
-		     int ns, int *ks, int ia, int ib,
-		     double te, int q1, int q2, double w0, double w1) {
+		     int ns, int *ks, int ia, int ib, double te) {
+
   int m, m2;
   double aw, qw1, qw2, r;
 
@@ -184,15 +193,13 @@ int TRMultipoleUTA0I(double *strength, TR_EXTRA *rx, INTERACT_DATUM *idatum,
   } else {
     r = MultipoleRadialFR(aw, m, k0, k1, transition_option.gauge);
   }
-  /*
-  qw1 = q1 * (j1+1.0)/w0;
-  qw2 = q2 * (j2+1.0)/w1;
-  *strength = sqrt(qw1*(j2+1.0-qw2)/((j1+1.0)*(j2+1.0)))*r;
-  */
-  *strength = sqrt(q1*(w1-q2)/(w0*w1))*r;
+
   if (m0 == 0) {
-    *strength = OscillatorStrength(m, rx->energy, *strength, &r);
+    *strength = OscillatorStrength(m, rx->energy, r, &r);
+  } else {
+    *strength = r*r;
   }
+  
   return m;
 }
 
@@ -216,6 +223,7 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
   c = NULL;
   if (_uta_e1) {
     c = GetConfigFromGroup(kg0, kc0);
+    c1 = GetConfigFromGroup(kg1, kc1);
     if (c->parity >= 0 && c1->parity >= 0) {
       if (c->parity == c1->parity) return 0;
     }
@@ -223,15 +231,17 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
   
   idatum = NULL;
   ns = GetInteract(&idatum, NULL, NULL, kg0, kg1, kc0, kc1, 0, 0, 0);
-  if (ns <= 0) return 0;  
+  if (ns <= 0) return 0;
+
   if (idatum->s[0].index < 0 || idatum->s[3].index >= 0) {
     free(idatum->bra);
     free(idatum);
     return 0;
   }
 
-  if (c == NULL) c = GetConfigFromGroup(kg0, kc0);
-  
+  if (c == NULL) {    
+    c = GetConfigFromGroup(kg0, kc0);
+  }
   s = idatum->s;
   k0 = -1;
   k1 = -1;
@@ -318,6 +328,7 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
     u1 = t0;
     w1 = 2*abs(s[1].kappa);
   }
+
   if (s[0].nr < 2 && s[1].nr < 2) {
     if (p1 < 0) {
       p1 = s[0].kl/2;
@@ -326,7 +337,7 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
       p2 = s[1].kl/2;
     }
     m = TRMultipoleUTA0I(strength, rx, idatum, m0, k0, k1, p1, p2, j1, j2,
-			 ns, ks, ia, ib, te, q1, q2, w0, w1);
+			 ns, ks, ia, ib, te);
   } else {
     m = 0;
     u = u1;
@@ -340,7 +351,7 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
 	k1 = OrbitalIndex(s[1].n, u1, 0.0);
 	p2 /= 2;
 	m1 = TRMultipoleUTA0I(&r, rx, idatum, m0, k0, k1, p1, p2, j1, j2,
-			      ns, ks, ia, ib, te, q1, q2, w0, w1);
+			      ns, ks, ia, ib, te);
 	if (m1) {
 	  *strength += r;
 	  if (m == 0) m = m1;
@@ -358,6 +369,16 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
       else u0 = -(u0+1);
     }    
   }
+
+  if (s[0].nq_bra > s[0].nq_ket) {
+    r = (w0 - s[0].nq_ket)*(s[1].nq_ket);
+  } else {
+    r = (w1 - s[1].nq_ket)*(s[0].nq_ket);
+  }
+  r /= ConfigDegeneracy(ns, idatum->bra)*w0*w1;
+
+  *strength *= r;
+  
   free(idatum->bra);
   free(idatum);
   if (ks && m == -1) {
@@ -368,13 +389,15 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
 }
 
 int TRMultipoleUTA(double *strength, TR_EXTRA *rx, 
-		   int m, int lower, int upper, int *ks, int *pk0, int *pk1) {  
+		   int m, int lower, int upper, int lower0,
+		   int *ks, int *pk0, int *pk1) {  
   LEVEL *lev1, *lev2;
-  SYMMETRY *sym;
+  SYMMETRY *sym, *symf;
   STATE *s, *v;
-  CONFIG *cfg;
+  CONFIG *cfg, *cfgf;
+  TR_UTA *rr;
   int kg0, kc0, kg1, kc1, iuu, iuf, u;
-  int r, t, j, p, k, mk, m0, p1, p2, k0, k1;
+  int r, t, j, jf, p, k, mk, m0, p1, p2, k0, k1;
   double wb, si, te, wm, eg, w1, w2, xe, xe2, xs, xc;
 
   m0 = m;
@@ -405,38 +428,45 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
   kc1 = -1;
   mk = 0;
   if (lev1->n_basis > 0 && lev2->n_basis > 0) {
-    if (TransUTA() == 0) {
+    if (_tr_uff <= 0) {
       k = TRMultipole(strength, &te, m, lower, upper, pk0, pk1);
       mk = (k == 0);
     } else {
       sym = GetSymmetry(lev1->pj);
       DecodePJ(lev1->pj, &p, &j);
+      symf = GetSymmetry(lev2->pj);
+      DecodePJ(lev2->pj, &p, &jf);
       *strength = 0.0;
       wm = 0.0;
       for (t = 0; t < lev1->n_basis; t++) {
 	s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
+	cfg = GetConfig(s);
 	w1 = lev1->mixing[t]*lev1->mixing[t];
 	for (r = 0; r < lev2->n_basis; r++) {
 	  v = (STATE *) ArrayGet(&(sym->states), lev2->basis[r]);
+	  cfgf = GetConfig(v);
 	  w2 = lev2->mixing[r]*lev2->mixing[r];
-	  if (s->kgroup != kg0 || v->kgroup != kg1 ||
-	      s->kcfg != kc0 || v->kcfg != kc1) {
-	    k = TRMultipoleUTA0(&si, rx, m, s->kgroup, v->kgroup,
-				s->kcfg, v->kcfg, te, p1, p2, NULL, &k0, &k1);
-	    kg0 = s->kgroup;
-	    kg1 = v->kgroup;
-	    kc0 = s->kcfg;
-	    kc1 = v->kcfg;
+	  k = -1;
+	  if (lower == lower0) {
+	    iuf = cfg->iulev - _ufmin0;
+	    iuu = cfgf->iulev - _ufmin1;
+	  } else {
+	    iuf = cfg->iulev - _ufmin1;
+	    iuu = cfg->iulev - _ufmin0;
 	  }
-	  if (k == 0) continue;
-	  wb = (j+1.0)*w1*w2;
+	  u = iuu*_nuf0 + iuf;
+	  rr = &_ff_utr[u];
+	  wb = (j+1.0)/fabs(cfg->sweight);
+	  wb *= (jf+1.0)/fabs(cfgf->sweight);
+	  wb *= w1*w2;
+	  si = rr->strength;
+	  if (m0) si *= si;
 	  if (wb > wm) {
 	    wm = wb;
 	    mk = k;
-	    *pk0 = k0;
-	    *pk1 = k1;
+	    *pk0 = rr->k0;
+	    *pk1 = rr->k1;
 	  }
-	  if (m0 != 0) si *= si;
 	  *strength += wb*si;
 	}
       }
@@ -447,17 +477,115 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
     rx->sci = 1.0;
     return mk;
   }
-  CONFIG *cc = GetConfigFromGroup(lev2->iham, lev2->pb);
+
   if (lev1->n_basis == 0 && lev2->n_basis == 0) {
     k = TRMultipoleUTA0(strength, rx, m, lev1->iham, lev2->iham,
 			lev1->pb, lev2->pb, te, p1, p2, ks, pk0, pk1);
-    wb = lev1->ilev + 1.0;
-    if ((lower >= 0 && upper >= 0)||(lower <= 0 && upper <= 0)) {
-      if (m0 != 0) wb = sqrt(wb);
-      *strength *= wb;
-    }
+    wb = (lev1->ilev+1.0)*(lev2->ilev+1.0);
+    *strength *= wb;
+    if (m0 != 0) *strength = sqrt(*strength);
     rx->sci = 1.0;
     return k;
+  }
+
+  if (_tr_uff < 0 && lev1->n_basis > 0) {
+    sym = GetSymmetry(lev1->pj);
+    DecodePJ(lev1->pj, &p, &j);
+    *strength = 0.0;
+    wm = 0.0;
+    xe = 0.0;
+    xe2 = 0.0;
+    xs = 0.0;
+    xc = 0.0;
+    for (t = 0; t < lev1->n_basis; t++) {
+      s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
+      cfg = GetConfig(s);
+      if (s->kgroup != kg0 || lev2->iham != kg1 ||
+	  s->kcfg != kc0 || lev2->pb != kc1) {
+	k = TRMultipoleUTA0(&si, rx, m, s->kgroup, lev2->iham,
+			    s->kcfg, lev2->pb, te, p1, p2, NULL, &k0, &k1);
+	kg0 = s->kgroup;
+	kg1 = lev2->iham;
+	kc0 = s->kcfg;
+	kc1 = lev2->pb;
+      }
+      if (k == 0) continue;
+      wb = (j+1.0)*(lev2->ilev+1.0);
+      wb *= lev1->mixing[t]*lev1->mixing[t];
+      if (wb > wm) {
+	wm = wb;
+	mk = k;
+	*pk0 = k0;
+	*pk1 = k1;
+      }
+      wb *= si;
+      *strength += wb;      
+      xe += wb*rx->energy;
+      xe2 += wb*rx->energy*rx->energy;
+      xs += wb*rx->sdev*rx->sdev;
+      xc += wb*rx->sci;
+    }
+    wb = *strength;
+    if (wb > 0) {
+      xe /= wb;
+      xe2 /= wb;
+      xs /= wb;
+      xc /= wb;
+      xe2 = xe2 - xe*xe;
+      if (xe2 < 0) xe2 = 0.0;
+    }      
+    rx->energy = xe;
+    rx->sdev = sqrt(xs + xe2);
+    rx->sci = xc;
+  } else if (_tr_uff < 0 && lev2->n_basis > 0) {
+    sym = GetSymmetry(lev2->pj);
+    DecodePJ(lev2->pj, &p, &j);
+    *strength = 0.0;
+    wm = 0.0;
+    xe = 0.0;
+    xe2 = 0.0;
+    xs = 0.0;
+    xc = 0.0;
+    for (t = 0; t < lev2->n_basis; t++) {
+      s = (STATE *) ArrayGet(&(sym->states), lev2->basis[t]);
+      cfg = GetConfig(s);
+      if (lev1->iham != kg0 || s->kgroup != kg1 ||
+	  lev1->pb != kc0 || s->kcfg != kc1) {
+	k = TRMultipoleUTA0(&si, rx, m, lev1->iham, s->kgroup,
+			    lev1->pb, s->kcfg, te, p1, p2, NULL, &k0, &k1);
+	kg0 = lev1->iham;
+	kg1 = s->kgroup;
+	kc0 = lev1->pb;
+	kc1 = s->kcfg;
+      }
+      if (k == 0) continue;
+      wb = (j+1.0)*(lev1->ilev+1.0);
+      wb *= lev2->mixing[t]*lev2->mixing[t];
+      if (wb > wm) {
+	wm = wb;
+	mk = k;
+	*pk0 = k0;
+	*pk1 = k1;
+      }
+      wb *= si;
+      *strength += wb;      
+      xe += wb*rx->energy;
+      xe2 += wb*rx->energy*rx->energy;
+      xs += wb*rx->sdev*rx->sdev;
+      xc += wb*rx->sci;
+    }
+    wb = *strength;
+    if (wb > 0) {
+      xe /= wb;
+      xe2 /= wb;
+      xs /= wb;
+      xc /= wb;
+      xe2 = xe2 - xe*xe;
+      if (xe2 < 0) xe2 = 0.0;
+    }
+    rx->energy = xe;
+    rx->sdev = sqrt(xs + xe2);
+    rx->sci = xc;
   } else if (lev1->n_basis > 0) {
     sym = GetSymmetry(lev1->pj);
     DecodePJ(lev1->pj, &p, &j);
@@ -469,42 +597,38 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
     xc = 0.0;
     for (t = 0; t < lev1->n_basis; t++) {
       s = (STATE *) ArrayGet(&(sym->states), lev1->basis[t]);
-      /*
-      if (s->kgroup != kg0 || lev2->iham != kg1 ||
-	  s->kcfg != kc0 || lev2->pb != kc1) {
-	k = TRMultipoleUTA0(&si, rx, m, s->kgroup, lev2->iham,
-			    s->kcfg, lev2->pb, te, p1, p2, NULL);
-	kg0 = s->kgroup;
-	kg1 = lev2->iham;
-	kc0 = s->kcfg;
-	kc1 = lev2->pb;
-      }
-      if (k == 0) continue;
-      */
       k = -1;
       cfg = GetConfig(s);
-      iuf = cfg->iulev - _ufmin;      
-      iuu = upper - _uumin;
-      u = iuu*_nuf_tr + iuf;
-      si = _ufuu_tr[u].strength;
-      wb = (j+1.0)*lev1->mixing[t]*lev1->mixing[t];
+      if (lower == lower0) {
+	iuf = cfg->iulev - _ufmin0;
+	iuu = upper - _uumin1;
+	u = iuu*_nuf0 + iuf;      
+	rr = &_fu_utr[u];
+      } else {
+	iuf = cfg->iulev - _ufmin1;
+	iuu = upper - _uumin0;
+	u = iuu*_nuf1 + iuf;
+	rr = &_uf_utr[u];
+      }      
+      si = rr->strength;
+      wb = (j+1.0)/fabs(cfg->sweight);
+      wb *= lev1->mixing[t]*lev1->mixing[t];
       if (wb > wm) {
 	wm = wb;
 	mk = k;
-	*pk0 = _ufuu_tr[u].k0;
-	*pk1 = _ufuu_tr[u].k1;
+	*pk0 = rr->k0;
+	*pk1 = rr->k1;
       }
-      if (m0 != 0) si *= si;
+      if (m0) si *= si;
       wb *= si;
       *strength += wb;      
-      xe += wb*_ufuu_tr[u].energy;
-      xe2 += wb*_ufuu_tr[u].energy*_ufuu_tr[u].energy;
-      xs += wb*_ufuu_tr[u].sdev*_ufuu_tr[u].sdev;
-      xc += wb*_ufuu_tr[u].sci;
+      xe += wb*rr->energy;
+      xe2 += wb*rr->energy*rr->energy;
+      xs += wb*rr->sdev*rr->sdev;
+      xc += wb*rr->sci;
     }
     wb = *strength;
     if (wb > 0) {
-      if (m0 != 0) *strength = sqrt(*strength);
       xe /= wb;
       xe2 /= wb;
       xs /= wb;
@@ -527,42 +651,37 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
     for (t = 0; t < lev2->n_basis; t++) {
       s = (STATE *) ArrayGet(&(sym->states), lev2->basis[t]);
       cfg = GetConfig(s);
-      /*
-      if (lev1->iham != kg0 || s->kgroup != kg1 ||
-	  lev1->pb != kc0 || s->kcfg != kc1) {
-	k = TRMultipoleUTA0(&si, rx, m, lev1->iham, s->kgroup,
-			    lev1->pb, s->kcfg, te, p1, p2, NULL);
-	kg0 = lev1->iham;
-	kg1 = s->kgroup;
-	kc0 = lev1->pb;
-	kc1 = s->kcfg;
-      }
-      if (k == 0) continue;
-      */
       k = -1;
-      iuf = cfg->iulev - _ufmin;      
-      iuu = lower - _uumin;
-      u = iuu*_nuf_tr + iuf;
-      si = _ufuu_tr[u].strength;
-      wb = lev2->mixing[t]*lev2->mixing[t]*(lev1->ilev+1.0);
-      wb *= (j+1.0)/fabs(cfg->sweight);
+      if (lower == lower0) {
+	iuf = cfg->iulev - _ufmin1;
+	iuu = lower - _uumin0;
+	u = iuu*_nuf1 + iuf;
+	rr = &_uf_utr[u];
+      } else {
+	iuf = cfg->iulev - _ufmin0;
+	iuu = lower - _uumin1;
+	u = iuu*_nuf0 + iuf;      
+	rr = &_fu_utr[u];
+      }
+      si = rr->strength;
+      wb = (j+1.0)/fabs(cfg->sweight);
+      wb *= lev2->mixing[t]*lev2->mixing[t];
       if (wb > wm) {
 	wm = wb;
 	mk = k;
-	*pk0 = _ufuu_tr[u].k0;
-	*pk1 = _ufuu_tr[u].k1;
+	*pk0 = rr->k0;
+	*pk1 = rr->k1;
       }
-      if (m0 != 0) si *= si;
+      if (m0) si *= si;
       wb *= si;
       *strength += wb;      
-      xe += wb*_ufuu_tr[u].energy;
-      xe2 += wb*_ufuu_tr[u].energy*_ufuu_tr[u].energy;
-      xs += wb*_ufuu_tr[u].sdev*_ufuu_tr[u].sdev;
-      xc += wb*_ufuu_tr[u].sci;
+      xe += wb*rr->energy;
+      xe2 += wb*rr->energy*rr->energy;
+      xs += wb*rr->sdev*rr->sdev;
+      xc += wb*rr->sci;
     }
     wb = *strength;
     if (wb > 0) {
-      if (m0 != 0) *strength = sqrt(*strength);
       xe /= wb;
       xe2 /= wb;
       xs /= wb;
@@ -574,6 +693,7 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
     rx->sdev = sqrt(xs + xe2);
     rx->sci = xc;
   }
+  if (m0 != 0) *strength = sqrt(*strength);
   return mk;
 }
 
@@ -913,17 +1033,20 @@ static int CompareNRConfig(const void *p1, const void *p2) {
   }
 }
 
+static int *__level_idx; //must set this before calling, not thread safe.
 static int CompareNRLevel(const void *p1, const void *p2) {
-  int *i1, *i2;
+  int *ip1, *ip2, i1, i2;
   LEVEL *lev1, *lev2;
   CONFIG *c1, *c2;
   SYMMETRY *sym;
   STATE *s;
   
-  i1 = (int *) p1;
-  i2 = (int *) p2;
-  lev1 = GetLevel(*i1);
-  lev2 = GetLevel(*i2);
+  ip1 = (int *) p1;
+  ip2 = (int *) p2;
+  i1 = __level_idx[*ip1];
+  i2 = __level_idx[*ip2];
+  lev1 = GetLevel(i1);
+  lev2 = GetLevel(i2);
   if (lev1->n_basis > 0) {
     sym = GetSymmetry(lev1->pj);
     s = (STATE *) ArrayGet(&(sym->states), lev1->pb);
@@ -1053,7 +1176,7 @@ int SaveTransitionEB0(int nlow, int *low, int nup, int *up,
       
 int SaveTransition0(int nlow, int *low, int nup, int *up, 
 		    char *fn, int m) {
-  int i, j, k, jup;
+  int i, j, k, jup, ilo, ilo0, iup, iup0;
   TFILE *f;
   LEVEL *lev1, *lev2;
   TR_RECORD r;
@@ -1064,7 +1187,7 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
   STATE *st;
   double *s, *et, *a, trd, gf;
   double e0, emin, emax;
-  int iuta, auta, ic0, ic1, nic0, nic1, *nc0, *nc1, j0, j1, ntr;
+  int iuta, auta, ic0, ic1, nic0, nic1, nc, *nc0, *nc1, j0, j1, ntr;
   int imin, imax, jmin, jmax, nrs0, nrs1, ir, ir0, nele, k0, k1, nut;
   double ep, em, wp, wm, w0, de, cp, cm, eg;
   CONFIG *c0, *c1;
@@ -1084,8 +1207,14 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
   emin = 1E10;
   emax = 1E-10;
 
+  nc = OverlapLowUp(nlow, low, nup, up);
+  
   iuta = IsUTA();
-  auta = iuta && UTAGrid();
+  if (_tr_uff < 0) {
+    auta = iuta && UTAGrid();
+  } else {
+    auta = 0;
+  }
   nele = GetNumElectrons(low[0]);
   eg = EGroundIon(nele);
   nut = GetNumULevels()+1;
@@ -1098,16 +1227,23 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	if (low[i] >= 0 && up[j] >= 0) continue;
       }
       e0 = lev2->energy - lev1->energy;
+      if (i < nlow-nc || j < nup-nc) e0 = fabs(e0);
       if (OutOfERange(lev1->energy-eg, lev2->energy-eg, e0)) continue;
       if (e0 > 0) {
 	k++;
 	if (e0 < emin && e0 > 0) emin = e0;
 	if (e0 > emax) emax = e0;
-	if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+	if (_tr_uff < 0) {
+	  if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+	} else {
+	  if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
+	}
       }
     }
   }
-    
+
+  if (iuta && _tr_uff > 0) auta = 1;
+  
   if (k == 0) {
     return 0;
   }
@@ -1157,11 +1293,16 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
     ntrans = InitTransReport(&nproc);
   }
   if (iuta) {
-    qsort(low, nlow, sizeof(int), CompareNRLevel);
+    int *plow = malloc(sizeof(int)*nlow);
+    int *pup = plow;
+    for (i = 0; i < nlow; i++) plow[i] = i;
+    __level_idx = low;
+    qsort(plow, nlow, sizeof(int), CompareNRLevel);
     nc0 = malloc(sizeof(int)*nlow);    
     ic0 = 0;
     for (i = 0; i < nlow; i++) {
-      lev1 = GetLevel(low[i]);
+      ilo = low[plow[i]];
+      lev1 = GetLevel(ilo);
       if (lev1->n_basis > 0) {
 	sym = GetSymmetry(lev1->pj);
 	st = (STATE *) ArrayGet(&(sym->states), lev1->pb);
@@ -1177,11 +1318,15 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
     nc0[ic0] = nlow;
     nic0 = ic0+1;
     if (up != low) {
-      qsort(up, nup, sizeof(int), CompareNRLevel);
+      pup = malloc(sizeof(int)*nup);
+      for (i = 0; i < nup; i++) pup[i] = i;
+      __level_idx = up;
+      qsort(pup, nup, sizeof(int), CompareNRLevel);
       nc1 = malloc(sizeof(int)*nup);    
       ic1 = 0;
       for (i = 0; i < nup; i++) {
-	lev1 = GetLevel(up[i]);
+	iup = up[pup[i]];
+	lev1 = GetLevel(iup);
 	if (lev1->n_basis > 0) {
 	  sym = GetSymmetry(lev1->pj);
 	  st = (STATE *) ArrayGet(&(sym->states), lev1->pb);
@@ -1201,7 +1346,7 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
       nic1 = nic0;
     }
     ResetWidMPI();
-#pragma omp parallel default(shared) private(imin, imax, jmin, jmax, lev1, lev2, c0, c1, ir, ntr, rd, ep, em, e0, wp, wm, w0, i, j, ic0, ic1, k, ir0, gf, j0, j1, nrs0, nrs1, de, cm, cp)
+#pragma omp parallel default(shared) private(imin, imax, jmin, jmax, lev1, lev2, c0, c1, ir, ntr, rd, ep, em, e0, wp, wm, w0, i, j, ic0, ic1, k, ir0, gf, j0, j1, nrs0, nrs1, de, cm, cp, ilo, iup, ilo0, iup0)
     {
     imin = 0;
     int myrank = MPIRank(NULL);
@@ -1209,7 +1354,8 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
     for (ic0 = 0; ic0 < nic0; ic0++) {
       imax = nc0[ic0];
       jmin = 0;
-      lev1 = GetLevel(low[imin]);
+      ilo = low[plow[imin]];
+      lev1 = GetLevel(ilo);
       if (lev1->n_basis > 0) {
 	sym = GetSymmetry(lev1->pj);
 	st = (STATE *) ArrayGet(&(sym->states), lev1->pb);
@@ -1224,7 +1370,8 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	  jmin = jmax;
 	  continue;
 	}
-	lev2 = GetLevel(up[jmin]);	
+	iup = up[pup[jmin]];
+	lev2 = GetLevel(iup);	
 	if (lev2->n_basis > 0) {
 	  sym = GetSymmetry(lev2->pj);
 	  st = (STATE *) ArrayGet(&(sym->states), lev2->pb);
@@ -1243,22 +1390,36 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	w0 = 0.0;
 	ir0 = -1;
 	for (i = imin; i < imax; i++) {
+	  ilo = low[plow[i]];
+	  ilo0 = ilo;
+	  lev1 = GetLevel(ilo);
 	  for (j = jmin; j < jmax; j++) {
-	    if (IsPreloadedTR(low[i], up[j], m)) {
+	    iup = up[pup[j]];
+	    iup0 = iup;
+	    if (IsPreloadedTR(ilo, iup, m)) {
 	      rd[ir].r.lower = -nut;
 	      rd[ir].r.upper = -nut;
 	      ir++;
 	      continue;
 	    }
 	    if (fn == NULL) {
-	      if (low[i] >= 0 && up[j] >= 0) {
+	      if (ilo >= 0 && iup >= 0) {
 		rd[ir].r.lower = -nut;
 		rd[ir].r.upper = -nut;
 		ir++;
 		continue;
 	      }
 	    }
-	    k = TRMultipoleUTA(&gf, &(rd[ir].rx), m, low[i], up[j],
+	    lev2 = GetLevel(iup);
+	    e0 = lev2->energy - lev1->energy;
+	    if (ilo < nlow-nc || iup < nup-nc) {
+	      if (e0 < 0) {
+		k = ilo;
+		ilo = iup;
+		iup = k;
+	      }
+	    }
+	    k = TRMultipoleUTA(&gf, &(rd[ir].rx), m, ilo, iup, ilo0,
 			       rd[ir].ks, &rd[ir].k0, &rd[ir].k1);
 	    if (k == 0) {
 	      rd[ir].r.lower = -nut;
@@ -1267,12 +1428,14 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	      continue;
 	    }
 	    ir0 = ir;
-	    rd[ir].r.lower = low[i];
-	    rd[ir].r.upper = up[j];
+	    rd[ir].r.lower = ilo;
+	    rd[ir].r.upper = iup;
+	    if (!fn && ilo0 != ilo) {
+	      rd[ir].k0 = -(rd[ir].k0+10);
+	    }
 	    rd[ir].r.strength = gf;
 	    if (k == -1 && lev1->n_basis == 0 && lev2->n_basis == 0) {
-	      gf = OscillatorStrength(m, rd[ir].rx.energy, 
-				      rd[ir].r.strength, NULL);
+	      gf = OscillatorStrength(m, rd[ir].rx.energy, gf, NULL);
 	      j0 = rd[ir].ks[0]&mj;
 	      j1 = rd[ir].ks[1]&mj;
 	      if (j0==0 && j1==0) {
@@ -1369,32 +1532,57 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	    }
 	    WriteTRRecord(f, &(rd[ir].r), &(rd[ir].rx), iuta);
 	  } else {
-	    int iuf, iuu;
-	    if (rd[ir].r.lower < 0 && rd[ir].r.upper >= 0) {
-	      iuf = -(rd[ir].r.lower+1);
-	      iuu = rd[ir].r.upper;
-	    } else if (rd[ir].r.lower >= 0 && rd[ir].r.upper < 0) {
-	      iuf = -(rd[ir].r.upper+1);
-	      iuu = rd[ir].r.lower;
+	    int iuf, iuu, u;
+	    if (rd[ir].k0 <= -10) {
+	      ilo0 = rd[ir].r.upper;
+	      iup0 = rd[ir].r.lower;
+	      rd[ir].k0 = -(rd[ir].k0+10);
 	    } else {
-	      iuu = -1;
-	      iuf = -1;
+	      ilo0 = rd[ir].r.lower;
+	      iup0 = rd[ir].r.upper;
 	    }
-	    if (iuu >= 0 && iuf >= 0) {
-	      iuu -= _uumin;
-	      iuf -= _ufmin;
-	      int u = iuu*_nuf_tr + iuf;
-	      _ufuu_tr[u].strength = rd[ir].r.strength;
-	      _ufuu_tr[u].energy = rd[ir].rx.energy;
-	      _ufuu_tr[u].sdev = rd[ir].rx.sdev;
-	      _ufuu_tr[u].sci = rd[ir].rx.sci;
-	      _ufuu_tr[u].k0 = rd[ir].k0;
-	      _ufuu_tr[u].k1 = rd[ir].k1;
-	    } else if (_sfu_nmax > 0 &&
-		       rd[ir].r.lower < 0 &&
-		       rd[ir].r.upper < 0 &&
-		       rd[ir].k0 >= 0 &&
-		       rd[ir].k1 >= 0) {
+	    if (ilo0 < 0 && iup0 >= 0) {
+	      iuf = -(ilo0+1);
+	      iuu = iup0;
+	      iuf -= _ufmin0;
+	      iuu -= _uumin1;
+	      u = iuu*_nuf0 + iuf;
+	      _fu_utr[u].strength = rd[ir].r.strength;
+	      _fu_utr[u].energy = rd[ir].rx.energy;
+	      _fu_utr[u].sdev = rd[ir].rx.sdev;
+	      _fu_utr[u].sci = rd[ir].rx.sci;
+	      _fu_utr[u].k0 = rd[ir].k0;
+	      _fu_utr[u].k1 = rd[ir].k1;	      
+	    } else if (ilo0 >= 0 && iup0 < 0) {	    
+	      iuf = -(iup0+1);
+	      iuu = ilo0;
+	      iuf -= _ufmin1;
+	      iuu -= _uumin0;
+	      u = iuu*_nuf1 + iuf;
+	      _uf_utr[u].strength = rd[ir].r.strength;
+	      _uf_utr[u].energy = rd[ir].rx.energy;
+	      _uf_utr[u].sdev = rd[ir].rx.sdev;
+	      _uf_utr[u].sci = rd[ir].rx.sci;
+	      _uf_utr[u].k0 = rd[ir].k0;
+	      _uf_utr[u].k1 = rd[ir].k1;
+	    } else if (ilo0 < 0 && iup0 < 0) {
+	      iuf = -(ilo0+1);
+	      iuu = -(iup0+1);
+	      iuf -= _ufmin0;
+	      iuu -= _ufmin1;
+	      u = iuu*_nuf0 + iuf;
+	      _ff_utr[u].strength = rd[ir].r.strength;
+	      _ff_utr[u].energy = rd[ir].rx.energy;
+	      _ff_utr[u].sdev = rd[ir].rx.sdev;
+	      _ff_utr[u].sci = rd[ir].rx.sci;
+	      _ff_utr[u].k0 = rd[ir].k0;
+	      _ff_utr[u].k1 = rd[ir].k1;
+	    }
+	    if (_sfu_nmax > 0 &&
+		rd[ir].r.lower < 0 &&
+		rd[ir].r.upper < 0 &&
+		rd[ir].k0 >= 0 &&
+		rd[ir].k1 >= 0) {
 	      if (_sfu_ke < nele) _sfu_ke = nele;
 	      lev2 = GetLevel(rd[ir].r.upper);
 	      c1 = GetConfigFromGroup(lev2->iham, lev2->pb);	      
@@ -1430,7 +1618,6 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
     free(nc0);
     if (up != low) free(nc1);
   } else {
-    //PrepAngZStates(nlow, low, nup, up);
     ResetWidMPI();
 #pragma omp parallel default(shared) private(a, s, et, j, jup, trd, i, k, gf, r, k0, k1)
     {
@@ -1580,45 +1767,16 @@ int OverlapLowUp(int nlow, int *low, int nup, int *up) {
   free(lowinup);
   free(upinlow);
   free(icom);
-  /*
-#if USE_MPI == 2
-  int mr, nr;
-  mr = MPIRank(&nr);
-  if (nr > 1) {
-    RandIntList(nup-n, up);
-    RandIntList(nlow-n, low);
-    if (n > 1) {
-      RandIntList(n, up+nup-n);
-      RandIntList(n, low+nlow-n);
-    }
-  }
-#endif
-  */
+  
   return n;
 }
 
 int SaveTransition1(int nlow, int *low, int nup, int *up,
 		    char *fn, int m) {
-  int nc;
-
-  nc = OverlapLowUp(nlow, low, nup, up);
-  if (nc > 0) {
-    SaveTransition0(nc, low+nlow-nc, nc, up+nup-nc, fn, m);
-    SaveTransition0(nc, low+nlow-nc, nup-nc, up, fn, m);    
-    SaveTransition0(nup-nc, up, nc, low+nlow-nc, fn, m);
-  }
-  SaveTransition0(nlow-nc, low, nup, up, fn, m);
-  SaveTransition0(nup, up, nlow-nc, low, fn, m);
-  
-  return 0;
-}
-  
-int SaveTransition2(int nlow, int *low, int nup, int *up,
-		    char *fn, int m) {
   int i, r;
   
-  if (!IsUTA()) {
-    r = SaveTransition1(nlow, low, nup, up, fn, m);
+  if (!IsUTA() || _tr_uff < 0) {
+    r = SaveTransition0(nlow, low, nup, up, fn, m);
   } else {
     int *ufu0, nuf0, nuu0, ufmin0, ufmax0, uumin0, uumax0;  
     int *ufu1, nuf1, nuu1, ufmin1, ufmax1, uumin1, uumax1;  
@@ -1637,64 +1795,103 @@ int SaveTransition2(int nlow, int *low, int nup, int *up,
       nufu1 = GetULevelIndices(nup, up, &ufu1, &nuf1, &nuu1,
 			       &ufmin1, &ufmax1, &uumin1, &uumax1);
     }
-    if (nuf0*nuu0 == 0 || nuf1*nuu1 == 0) {
-      if (SkipBlock(DB_TR)) {
+
+    if (SkipBlock(DB_TR)) {
+      if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
+      if (nufu0 > 0) free(ufu0);
+      return 0;
+    }
+
+    if (nuf0 == 0 && nuf1 == 0) {
+      if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
+      if (nufu0 > 0) free(ufu0);
+      return SaveTransition0(nlow, low, nup, up, fn, m);
+    }
+    
+    if (nuu0 == 0 && nuu1 == 0) {
+      if (_tr_uff == 0 || _sfu_nmax > 0) {
 	if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
 	if (nufu0 > 0) free(ufu0);
-	return 0;
+	return SaveTransition0(nlow, low, nup, up, fn, m);
       }
     }
-    if (nuf0 > 0 && nuf1 > 0) {
-      r = SaveTransition1(nuf0, ufu0, nuf1, ufu1, NULL, m);
+    
+    _ufmin0 = ufmin0;
+    _ufmax0 = ufmax0;
+    _uumin0 = uumin0;
+    _uumax0 = uumax0;
+    _ufmin1 = ufmin1;
+    _ufmax1 = ufmax1;
+    _uumin1 = uumin1;
+    _uumax1 = uumax1;
+    _nuf0 = _ufmax0 - _ufmin0 + 1;
+    _nuf1 = _ufmax1 - _ufmin1 + 1;
+    _nuu0 = _uumax0 - _uumin0 + 1;
+    _nuu1 = _uumax1 - _uumin1 + 1;
+    _ff_utr = NULL;
+    _fu_utr = NULL;
+    _uf_utr = NULL;
+    
+    if (nuf0 > 0 && nuf1 > 0 && _tr_uff > 0) {
+      r = SaveTransition0(nuf0, ufu0, nuf1, ufu1, NULL, m);
+      _ff_utr = malloc(sizeof(TR_UTA)*_nuf0*_nuf1);
+      for (i = 0; i < _nuf0*_nuf1; i++) {
+	_ff_utr[i].strength = 0;
+	_ff_utr[i].energy = 0;
+	_ff_utr[i].sdev = 0;
+	_ff_utr[i].sci = 0;
+      }
     }
-    if ((nuf0 == 0 && nuf1 == 0) || (nuu0 == 0 && nuu1 == 0)) {
-      if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
-      if (nufu0 > 0) free(ufu0);
-      r = SaveTransition1(nlow, low, nup, up, fn, m);
-    } else {
-      _ufmin = GetNumULevels();
-      _ufmax = 0;
-      _uumin = GetNumLevels();
-      _uumax = 0;
-      if (ufmax0 >= ufmin0) {
-	_ufmin = ufmin0;
-	_ufmax = ufmax0;
+    if (_nuf0 > 0 && _nuu1 > 0) {
+      _fu_utr = malloc(sizeof(TR_UTA)*_nuf0*_nuu1);
+      for (i = 0; i < _nuf0*_nuu1; i++) {
+	_fu_utr[i].strength = 0;
+	_fu_utr[i].energy = 0;
+	_fu_utr[i].sdev = 0;
+	_fu_utr[i].sci = 0;
       }
-      if (ufmax1 >= ufmin1) {
-	_ufmin = Min(_ufmin, ufmin1);
-	_ufmax = Max(_ufmax, ufmax1);
-      }
-      if (uumax0 >= uumin0) {
-	_uumin = uumin0;
-	_uumax = uumax0;
-      }
-      if (uumax1 >= uumin1) {
-	_uumin = Min(_uumin, uumin1);
-	_uumax = Max(_uumax, uumax1);
-      }
-      _nuf_tr = _ufmax-_ufmin+1;
-      _nuu_tr = _uumax-_uumin+1;
-      _ufuu_tr = malloc(sizeof(TR_UTA)*_nuf_tr*_nuu_tr);
-      for (i = 0; i < _nuf_tr*_nuu_tr; i++) {
-	_ufuu_tr[i].strength = 0;
-	_ufuu_tr[i].energy = 0;
-	_ufuu_tr[i].sdev = 0;
-	_ufuu_tr[i].sci = 0;
-      }
-      r = SaveTransition1(nuf0, ufu0, nuu1, ufu1+nuf1, NULL, m);
-      r = SaveTransition1(nuu0, ufu0+nuf0, nuf1, ufu1, NULL, m);
-      if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
-      if (nufu0 > 0) free(ufu0);
-      r = SaveTransition1(nlow, low, nup, up, fn, m);
-      _ufmin = 0;
-      _ufmax = -1;
-      _nuf_tr = 0;
-      _uumin = 0;
-      _uumax = -1;
-      _nuu_tr = 0;
-      free(_ufuu_tr);
-      _ufuu_tr = NULL;
+      r = SaveTransition0(nuf0, ufu0, nuu1, ufu1+nuf1, NULL, m);
     }
+    if (_nuu0 > 0 && _nuf1 > 0) {
+      _uf_utr = malloc(sizeof(TR_UTA)*_nuu0*_nuf1);
+      for (i = 0; i < _nuu0*_nuf1; i++) {
+	_uf_utr[i].strength = 0;
+	_uf_utr[i].energy = 0;
+	_uf_utr[i].sdev = 0;
+	_uf_utr[i].sci = 0;
+      }
+      r = SaveTransition0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL, m);
+    }
+
+    if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
+    if (nufu0 > 0) free(ufu0);
+    
+    r = SaveTransition0(nlow, low, nup, up, fn, m);
+
+    if (_ff_utr) {
+      free(_ff_utr);
+      _ff_utr = NULL;
+    }
+    if (_fu_utr) {
+      free(_fu_utr);
+      _fu_utr = NULL;
+    }
+    if (_uf_utr) {
+      free(_uf_utr);
+      _uf_utr = NULL;
+    }
+    _ufmin0 = 0;
+    _ufmax0 = -1;
+    _uumin0 = 0;
+    _uumax0 = -1;
+    _ufmin1 = 0;
+    _ufmax1 = -1;
+    _uumin1 = 0;
+    _uumax1 = -1;
+    _nuf0 = 0;
+    _nuu0 = 0;
+    _nuf1 = 0;
+    _nuu1 = 0;
   }
 
   ReinitRadial(1);
@@ -1734,18 +1931,18 @@ int SaveTransition(int nlow, int *low, int nup, int *up,
   
   if (nf0 > 0) {
     if (nf1 > 0) {
-      r = SaveTransition2(nf0, low, nf1, up, fn, m);
+      r = SaveTransition1(nf0, low, nf1, up, fn, m);
     }
     if (nf1 < nup) {
-      r = SaveTransition2(nf0, low, nup-nf1, up+nf1, fn, m);
+      r = SaveTransition1(nf0, low, nup-nf1, up+nf1, fn, m);
     }
   }
   if (nf0 < nlow) {
     if (nf1 > 0) {
-      r = SaveTransition2(nlow-nf0, low+nf0, nf1, up, fn, m);
+      r = SaveTransition1(nlow-nf0, low+nf0, nf1, up, fn, m);
     }
     if (nf1 < nup) {
-      r = SaveTransition2(nlow-nf0, low+nf0, nup-nf1, up+nf1, fn, m);
+      r = SaveTransition1(nlow-nf0, low+nf0, nup-nf1, up+nf1, fn, m);
     }
   }
   if (n > 0) free(alev);
@@ -1950,6 +2147,10 @@ void SetOptionTransition(char *s, char *sp, int ip, double dp) {
   }
   if (0 == strcmp(s, "transition:ls_all")) {
     _tr_all = ip;
+    return;
+  }
+  if (0 == strcmp(s, "transition:tr_uff")) {
+    _tr_uff = ip;
     return;
   }
   if (0 == strcmp(s, "transition:progress_report")) {

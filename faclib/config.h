@@ -268,6 +268,7 @@ typedef struct _SYMMETRY_ {
 
 int GetSFACAddCfg(void);
 int ShellDegeneracy(int g, int nq);
+double ConfigDegeneracy(int n, SHELL *s);
 int          ShellsFromString(char *scfg, double *dnq, SHELL **shell);
 int          ShellsFromStringNR(char *scfg, double *dnq, SHELL **shell);
 int          GetRestriction(char *scfg, SHELL_RESTRICTION **sr, int m);

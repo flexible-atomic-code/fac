@@ -129,8 +129,7 @@ int CERadialQkMSub(double *rq, double te, int k0, int k1,
 void CERadialQkFromFit(int np, double *p, int n, double *x, double *logx,
 		       double *y, double *dy, int ndy, void *extra);
 int CollisionStrengthUTA0I(double *qkc, double *e, double *bethe0,
-			   int k0, int k1, int j1, int j2, int p1, int p2, 
-			   int q1, int q2, double w0, double w1);
+			   int k0, int k1, int j1, int j2, int p1, int p2);
 int CollisionStrengthUTA0(double *qkc, double *e, double *bethe0,
 			  int kg0, int kg1, int kc0, int kc1,
 			  int p1, int p2);
