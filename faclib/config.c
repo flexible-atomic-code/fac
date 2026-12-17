@@ -222,7 +222,28 @@ void InitConfigData(void *p, int n) {
     d[i].mde = 1e31;
   }
 }
-  
+
+double ConfigDegeneracy(int n, SHELL *s) {
+  int i, w;
+  double r;
+
+  r = 1.0;
+  for (i = 0; i < n; i++) {
+    if (s[i].nr == 2) {
+      if (s[i].kappa >= 0) {
+	w = 2*(s[i].kappa+1);
+      } else {
+	w = EffNRN(s[i].n);
+	w = 2*w*w;
+      }
+    } else {
+      w = 2*abs(s[i].kappa);
+    }
+    r *= ShellDegeneracy(w, s[i].nq);
+  }
+  return r;
+}
+
 int ShellDegeneracy(int g, int nq) {
   if (nq < 0 || nq > g) {
     return 0;
@@ -297,7 +318,11 @@ static int DistributeElectronsShell(CONFIG **cfg, int ns, SHELL *shell,
     return 1;
   } 
 
-  j = GetJFromKappa(shell[0].kappa);
+  if (shell[0].nr == 2) {
+    j = 2*shell[0].kappa+1;
+  } else {
+    j = GetJFromKappa(shell[0].kappa);
+  }
   qmax = j+1;
   qmax = Min(qmax, nq);
   qmin = nq - maxq[0];
@@ -926,7 +951,6 @@ int DistributeElectrons(CONFIG **cfg, double *nq, char *scfg, int *nqp) {
     return 0;
   }
   ncfg = DistributeElectronsShell(cfg, ns, shell, inq, maxq);
-
   free(shell);
   free(maxq);
   if (nc > 0) {

@@ -1587,7 +1587,7 @@ int GetInteract(INTERACT_DATUM **idatum,
   SHELL_STATE *csf_i, *csf_j, *csf_ip;
   SHELL *bra;
   INTERACT_SHELL *s;
-  int n_shells;
+  int n_shells, nr2;
   int index[4];
   LOCK *lock = NULL;
   int locked = 0;
@@ -1608,7 +1608,28 @@ int GetInteract(INTERACT_DATUM **idatum,
   }
 
   if (ci->n_shells <= 0 || cj->n_shells <= 0) return -1;
-  if (abs(ci->n_shells+ifb - cj->n_shells) > 2) return -1;
+
+  nr2 = 0;
+  if (csf_i == NULL) {
+    for (i = 0; i < ci->n_shells; i++) {
+      if (ci->shells[i].nr == 2) {
+	nr2 = 1;
+	break;
+      }
+    }
+  }
+  if (nr2 == 0 && csf_j == NULL) {
+    for (i = 0; i < cj->n_shells; j++) {
+      if (cj->shells[j].nr == 2) {
+	nr2 = 1;
+	break;
+      }
+    }
+  }
+    
+  if (nr2 == 0 && abs(ci->n_shells+ifb - cj->n_shells) > 2) {
+    return -1;
+  }
 
   if (csf_i != NULL) {
     n_shells = -1;

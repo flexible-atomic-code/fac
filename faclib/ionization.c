@@ -991,6 +991,7 @@ int IonizeStrengthUTA0(double *qku, double *qkc, double *te,
     logx[i] = log(x[i]);
     xeg[i] = x[i];
   }
+  w0 = 1.0/(w0*ConfigDegeneracy(ns-1, &idatum->bra[1]));
   bethe = 0.0;
   if (qk_mode == QK_CB) {
     for (u = abs(i0); u <= abs(i1); u++) {
@@ -1001,7 +1002,7 @@ int IonizeStrengthUTA0(double *qku, double *qkc, double *te,
       for (j = 0; j < NPARAMS; j++) {
 	qkd[j] = (cbo_params[ip+klb][j]/(*te)) * (PI/2.0);
       }
-      c = 2*abs(u0)/w0;
+      c = 2*abs(u0)*w0;
       for (i = 0; i < NPARAMS; i++) {
 	qkc[i] += qkd[i]*c;
       }
@@ -1011,7 +1012,7 @@ int IonizeStrengthUTA0(double *qku, double *qkc, double *te,
     CIRadialQkFromFit(NPARAMS, qkc, n_usr, xusr, log_xusr, qku);
   } else {
     for (u = abs(i0); u <= abs(i1); u++) {
-      c = 2*abs(u0)/w0;
+      c = 2*abs(u0)*w0;
       kb = OrbitalIndex(idatum->s[1].n, u0, 0.0);
       orb = GetOrbital(kb);
       klb = IonizeStrengthUTA0I(qkd, te, &be0, orb, x, logx);
@@ -1111,7 +1112,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
 			   lev2->iham, lev1->iham,
 			   lev2->pb, lev1->pb, &qb);
     if (r < 0) return r;
-    wb = qb*(lev1->ilev+1.0);
+    wb = qb*(lev1->ilev+1.0)*(lev2->ilev+1.0);
     for (ie = 0; ie < n_usr; ie++) {
       qku[ie] *= wb;
     }
@@ -1143,7 +1144,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
       }
       if (r < 0) continue;
       wb = lev1->mixing[t]*lev1->mixing[t];
-      wb *= (j+1.0)*qb;
+      wb *= (j+1.0)*(lev2->ilev+1.0)*qb;
       if (wb > wm) {
 	klb = r;
 	wm = wb;
@@ -1180,8 +1181,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
       if (r < 0) continue;
       c = GetConfig(s);
       wb = lev2->mixing[t]*lev2->mixing[t];
-      wb *= (lev1->ilev+1.0)*qb;
-      wb *= (j+1.0)/fabs(c->sweight);
+      wb *= (lev1->ilev+1.0)*(j+1.0)*qb;
       if (wb > wm) {
 	klb = r;
 	wm = wb;
