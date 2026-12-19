@@ -4425,35 +4425,115 @@ void PrintIB(FILE *f, int i) {
     }	  
     fprintf(f, "\n");
   }
-  for (n = 0; n <= _vnmx; n++) {
-    fprintf(f, "%5s %11d", "rion", n);
-    for (k = 0; k < ions->dim; k++) {
-      ion = (ION *) ArrayGet(ions, k);
-      double rion = _tci[n][k]+_tai[n][k];
-      if (ion->nt > 0) {
-	rion /= ion->nt;
-      }
-      fprintf(f, " %11.4E", rion);
-    }
-    fprintf(f, "\n");
-  }
-  for (n = 0; n <= _vnmx; n++) {
-    fprintf(f, "%5s %11d", "rrec", n);
-    for (k = 0; k < ions->dim; k++) {
-      double rrec = _t3r[n][k]+_tdc[n][k]+_trr[n][k];
-      if (k == 0) {
-	if (ion0.nt > 0) {
-	  rrec /= ion0.nt;
-	}
-      } else {
-	ion = (ION *) ArrayGet(ions, k-1);
+  if (i == 0) {
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "rci", n);
+      for (k = 0; k < ions->dim; k++) {
+	ion = (ION *) ArrayGet(ions, k);
+	double rion = _tci[n][k];
 	if (ion->nt > 0) {
-	  rrec /= ion->nt;
+	  rion /= ion->nt;
 	}
+	fprintf(f, " %11.4E", rion);
       }
-      fprintf(f, " %11.4E", rrec);
+      fprintf(f, "\n");
     }
-    fprintf(f, "\n");
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "rai", n);
+      for (k = 0; k < ions->dim; k++) {
+	ion = (ION *) ArrayGet(ions, k);
+	double rion = _tai[n][k];
+	if (ion->nt > 0) {
+	  rion /= ion->nt;
+	}
+	fprintf(f, " %11.4E", rion);
+      }
+      fprintf(f, "\n");
+    }
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "r3r", n);
+      for (k = 0; k < ions->dim; k++) {
+	double rrec = _t3r[n][k];
+	if (k == 0) {
+	  if (ion0.nt > 0) {
+	    rrec /= ion0.nt;
+	  }
+	} else {
+	  ion = (ION *) ArrayGet(ions, k-1);
+	  if (ion->nt > 0) {
+	    rrec /= ion->nt;
+	  }
+	}
+	fprintf(f, " %11.4E", rrec);
+      }
+      fprintf(f, "\n");
+    }
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "rrr", n);
+      for (k = 0; k < ions->dim; k++) {
+	double rrec = _trr[n][k];
+	if (k == 0) {
+	  if (ion0.nt > 0) {
+	    rrec /= ion0.nt;
+	  }
+	} else {
+	  ion = (ION *) ArrayGet(ions, k-1);
+	  if (ion->nt > 0) {
+	    rrec /= ion->nt;
+	  }
+	}
+	fprintf(f, " %11.4E", rrec);
+      }
+      fprintf(f, "\n");
+    }
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "rdc", n);
+      for (k = 0; k < ions->dim; k++) {
+	double rrec = _tdc[n][k];
+	if (k == 0) {
+	  if (ion0.nt > 0) {
+	    rrec /= ion0.nt;
+	  }
+	} else {
+	  ion = (ION *) ArrayGet(ions, k-1);
+	  if (ion->nt > 0) {
+	    rrec /= ion->nt;
+	  }
+	}
+	fprintf(f, " %11.4E", rrec);
+      }
+      fprintf(f, "\n");
+    }
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "rion", n);
+      for (k = 0; k < ions->dim; k++) {
+	ion = (ION *) ArrayGet(ions, k);
+	double rion = _tci[n][k]+_tai[n][k];
+	if (ion->nt > 0) {
+	  rion /= ion->nt;
+	}
+	fprintf(f, " %11.4E", rion);
+      }
+      fprintf(f, "\n");
+    }
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "rrec", n);
+      for (k = 0; k < ions->dim; k++) {
+	double rrec = _t3r[n][k]+_tdc[n][k]+_trr[n][k];
+	if (k == 0) {
+	  if (ion0.nt > 0) {
+	    rrec /= ion0.nt;
+	  }
+	} else {
+	  ion = (ION *) ArrayGet(ions, k-1);
+	  if (ion->nt > 0) {
+	    rrec /= ion->nt;
+	  }
+	}
+	fprintf(f, " %11.4E", rrec);
+      }
+      fprintf(f, "\n");
+    }
   }
   fprintf(f, "%5s %11d %11.4E %11.4E %11.4E %11.4E %11d %11d %11d\n", "zbar",
 	  i, te, de, na, zb, (int)ion0.atom, k0, k1);
@@ -4634,7 +4714,7 @@ int LevelPopulation(void) {
     BlockPopulation(n);
     d = BlockRelaxation(i);
     wt1 = WallTime();
-    if (_silent < 0) PrintIB(stdout, i);
+    if (_silent < 0) PrintIB(stdout, i+1);
     if (_silent <= 0) {
       na = ion0.nt;
       zb = ion0.nt*(ion0.atom-ion0.nele);

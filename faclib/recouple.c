@@ -1619,8 +1619,8 @@ int GetInteract(INTERACT_DATUM **idatum,
     }
   }
   if (nr2 == 0 && csf_j == NULL) {
-    for (i = 0; i < cj->n_shells; j++) {
-      if (cj->shells[j].nr == 2) {
+    for (i = 0; i < cj->n_shells; i++) {
+      if (cj->shells[i].nr == 2) {
 	nr2 = 1;
 	break;
       }
