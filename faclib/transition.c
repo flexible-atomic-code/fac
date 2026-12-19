@@ -1390,12 +1390,12 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	w0 = 0.0;
 	ir0 = -1;
 	for (i = imin; i < imax; i++) {
-	  ilo = low[plow[i]];
-	  ilo0 = ilo;
-	  lev1 = GetLevel(ilo);
+	  ilo0 = low[plow[i]];
+	  lev1 = GetLevel(ilo0);
 	  for (j = jmin; j < jmax; j++) {
-	    iup = up[pup[j]];
-	    iup0 = iup;
+	    iup0 = up[pup[j]];
+	    ilo = ilo0;
+	    iup = iup0;
 	    if (IsPreloadedTR(ilo, iup, m)) {
 	      rd[ir].r.lower = -nut;
 	      rd[ir].r.upper = -nut;
@@ -1430,10 +1430,8 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	    ir0 = ir;
 	    rd[ir].r.lower = ilo;
 	    rd[ir].r.upper = iup;
-	    if (!fn && ilo0 != ilo) {
-	      rd[ir].k0 = -(rd[ir].k0+10);
-	    }
 	    rd[ir].r.strength = gf;
+	    if (rd[ir].rx.energy < 0) rd[ir].rx.energy = 0.0;
 	    if (k == -1 && lev1->n_basis == 0 && lev2->n_basis == 0) {
 	      gf = OscillatorStrength(m, rd[ir].rx.energy, gf, NULL);
 	      j0 = rd[ir].ks[0]&mj;
@@ -1447,6 +1445,9 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	      }
 	      e0 += gf*rd[ir].rx.energy;
 	      w0 += gf;
+	    }
+	    if (!fn && ilo0 != ilo) {
+	      rd[ir].rx.energy = -(rd[ir].rx.energy+1);
 	    }
 	    ir++;
 	  }
@@ -1488,7 +1489,7 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	  ir = 0;
 	  for (i = imin; i < imax; i++) {
 	    for (j = jmin; j < jmax; j++) {
-	      if (rd[ir].r.lower == -1 && rd[ir].r.upper == -1) {
+	      if (rd[ir].r.lower == -nut && rd[ir].r.upper == -nut) {
 		ir++;
 		continue;
 	      }
@@ -1533,10 +1534,10 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
 	    WriteTRRecord(f, &(rd[ir].r), &(rd[ir].rx), iuta);
 	  } else {
 	    int iuf, iuu, u;
-	    if (rd[ir].k0 <= -10) {
+	    if (rd[ir].rx.energy < -0.99) {
 	      ilo0 = rd[ir].r.upper;
 	      iup0 = rd[ir].r.lower;
-	      rd[ir].k0 = -(rd[ir].k0+10);
+	      rd[ir].rx.energy = -(rd[ir].rx.energy+1);
 	    } else {
 	      ilo0 = rd[ir].r.lower;
 	      iup0 = rd[ir].r.upper;

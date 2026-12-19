@@ -90,6 +90,7 @@ static char **_pcombex[N_ELEMENTS1];
 static char _scombex[N_ELEMENTS1][2048];
 static int _adj_ip = 1;
 static int _exk2h = 0;
+static int _comb4d = 0;
 
 static int _ic_iai[100];
 static int _ix_iai[100];
@@ -8235,7 +8236,7 @@ int FindLevelBlock(int n0, EN_RECORD *r0, EN_RECORD **r1p,
   
   f = OpenFileRO(ifn, &fh, &swp);
   if (f == NULL) {
-    printf("File %s does not exist\n", ifn);
+    //printf("File %s does not exist\n", ifn);
     return -1;
   }
 
@@ -8872,6 +8873,14 @@ int JoinDBase(char *pref, int nk, int *ks, int ic) {
   return 0;
 }
 
+void CombineInFile(char *ifn, char *ipr, char *ext, int k) {
+  if (_comb4d) {
+    sprintf(ifn, "%s%02d%02db.%s", ipr, k-1, k, ext);
+  } else {
+    sprintf(ifn, "%s%02db.%s", ipr, k, ext);
+  }
+}
+
 void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
 		  int nexc0, int ic) {
   int k, i, j, t, n, nb, nlevs, clevs, ni0, ni1, vn, vni, vn0, z;
@@ -8914,6 +8923,15 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     k0 = k1-1;
     k0j = k0;
     if (k0 == 0) k0 = 1;
+    else {
+      CombineInFile(ifn, ipr, "en", k0);
+      f0 = OpenFileRO(ifn, &fh, &swp);
+      if (f0 == NULL) {
+	k0 = k1;
+      } else {
+	FCLOSE(f0);
+      }
+    }
   } else if (k0i < 0) {
     k0 = k1;
     k0j = k0;
@@ -8959,7 +8977,7 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
   }
   if (frp1 != NULL) {
     for (k = k1; k >= k0; k--) {
-      sprintf(ifn, "%s%02db.rp", ipr, k);
+      CombineInFile(ifn, ipr, "rp", k);
       frp0 = fopen(ifn, "r");      
       if (frp0 != NULL) {
 	while(NULL != fgets(buf, 1024, frp0)) {
@@ -8983,7 +9001,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
   frp1 = fopen(ofn, "w");
   if (frp1 != NULL) {
     for (k = k1; k >= k0; k--) {
-      sprintf(ifn, "%s%02db.uf", ipr, k);
+      //sprintf(ifn, "%s%02db.uf", ipr, k);
+      CombineInFile(ifn, ipr, "uf", k);
       frp0 = fopen(ifn, "r");
       if (frp0 != NULL) {
 	while(NULL != fgets(buf, 1024, frp0)) {
@@ -8998,7 +9017,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
   nth = 0;
   z = 0;
   for (k = k1; k >= k0; k--) {
-    sprintf(ifn, "%s%02db.en", ipr, k);
+    //sprintf(ifn, "%s%02db.en", ipr, k);
+    CombineInFile(ifn, ipr, "en", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 == NULL) continue;
     if (z == 0) {
@@ -9042,7 +9062,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
   }
   for (k = k1; k >= k0; k--) {
     wt0 = WallTime();
-    sprintf(ifn, "%s%02db.en", ipr, k);
+    //sprintf(ifn, "%s%02db.en", ipr, k);
+    CombineInFile(ifn, ipr, "en", k);
     printf("check levels: %d %d %s ...", z, k, ifn);
     fflush(stdout);
     f0 = OpenFileRO(ifn, &fh, &swp);
@@ -9088,7 +9109,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     nplevs[k-k0] = nlevs;
     FCLOSE(f0);
     for (i = 0; i < nlevs; i++) im[i] = 0;
-    sprintf(ifn, "%s%02db.rr", ipr, k);
+    //sprintf(ifn, "%s%02db.rr", ipr, k);
+    CombineInFile(ifn, ipr, "rr", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_RR) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9104,7 +9126,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
       }
     }
     if (f0) FCLOSE(f0);
-    sprintf(ifn, "%s%02db.ai", ipr, k);
+    //sprintf(ifn, "%s%02db.ai", ipr, k);
+    CombineInFile(ifn, ipr, "ai", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_AI) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9129,7 +9152,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     else de[k-k0] -= tde;
   }
   for (k = k1; k >= k0; k--) {
-    sprintf(ifn, "%s%02db.rc", ipr, k);
+    //sprintf(ifn, "%s%02db.rc", ipr, k);
+    CombineInFile(ifn, ipr, "rc", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 == NULL) {
       printf("cannot open file %s\n", ifn);
@@ -9155,7 +9179,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     }
     
     wt0 = WallTime();
-    sprintf(ifn, "%s%02db.en", ipr, k);
+    //sprintf(ifn, "%s%02db.en", ipr, k);
+    CombineInFile(ifn, ipr, "en", k);
     printf("rebuild level indices %d %d %s %d %d ...",
 	   z, k, ifn, nexc, ncap);
     fflush(stdout);
@@ -9223,7 +9248,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
 	    n = ReadENRecord(f0, &ri0[i], swp);
 	    if (n == 0) break;
 	  }
-	  sprintf(ifn, "%s%02db.en", ipr, k-1);
+	  //sprintf(ifn, "%s%02db.en", ipr, k-1);
+	  CombineInFile(ifn, ipr, "en", k-1);
 	  nim = FindLevelBlock(ni0, ri0, &ri1, k-1, ifn, &nbs);
 	  if (nim != ni0) {
 	    printf("\nionized mismatch: %d %d %d %d %d ... ",
@@ -9300,7 +9326,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
   rrq = malloc(sbk*clevs);
   for (i = 0; i < sbk*clevs; i++) rrq[i] = 0;
   for (k = k1; k >= k0; k--) {
-    sprintf(ifn, "%s%02db.en", ipr, k);
+    //sprintf(ifn, "%s%02db.en", ipr, k);
+    CombineInFile(ifn, ipr, "en", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 == NULL) {
       continue;
@@ -9471,9 +9498,11 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     fflush(stdout);
     im = ima[k-k0];
     iuta = muta[k-k0];
-    sprintf(ifn, "%s%02db.en", ipr, k);
+    //sprintf(ifn, "%s%02db.en", ipr, k);
+    CombineInFile(ifn, ipr, "en", k);
     MemENTable(ifn);
-    sprintf(ifn, "%s%02db.tr", ipr, k);
+    //sprintf(ifn, "%s%02db.tr", ipr, k);
+    CombineInFile(ifn, ipr, "tr", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     nt1 = 0;
     nt2 = 0;
@@ -9536,7 +9565,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
       FCLOSE(f0);
     }
 
-    sprintf(ifn, "%s%02db.ce", ipr, k);
+    //sprintf(ifn, "%s%02db.ce", ipr, k);
+    CombineInFile(ifn, ipr, "ce", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_CE) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9568,7 +9598,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
       FCLOSE(f0);
     }
     
-    sprintf(ifn, "%s%02db.rr", ipr, k);
+    //sprintf(ifn, "%s%02db.rr", ipr, k);
+    CombineInFile(ifn, ipr, "rr", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_RR) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9584,7 +9615,12 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
 	  ibx = r3.b;
 	  ifx = r3.f;
 	  if (im[r3.b] >= 0) {
-	    if (im[r3.f] >= 0) {
+	    if (r3.f < 0) {
+	      r3.b = im[r3.b];
+	      iuta = iuta0;
+	      WriteRRRecord(f1[3], &r3);
+	      nt3a++;
+	    } else if (im[r3.f] >= 0) {
 	      r3.b = im[r3.b];
 	      r3.f = im[r3.f];
 	      tde = metable[r3.f].energy - metable[r3.b].energy;
@@ -9635,7 +9671,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     }
     
     // add type 10 pi trans
-    sprintf(ifn, "%s%02db.uen", ipr, k);
+    //sprintf(ifn, "%s%02db.uen", ipr, k);
+    CombineInFile(ifn, ipr, "uen", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     int *ium = NULL;
     int *uim = NULL;
@@ -9684,7 +9721,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
 	  uim[ium[ibk]] = ibk;
 	}
       }
-      sprintf(ifn, "%s%02db.urr", ipr, k);
+      //sprintf(ifn, "%s%02db.urr", ipr, k);
+      CombineInFile(ifn, ipr, "urr", k);
       f0 = OpenFileRO(ifn, &fh, &swp);
       RR_RECORD *r3u = NULL;
       if (f0) {
@@ -9778,7 +9816,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
       }
     }
     
-    sprintf(ifn, "%s%02db.ci", ipr, k);
+    //sprintf(ifn, "%s%02db.ci", ipr, k);
+    CombineInFile(ifn, ipr, "ci", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_CI) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9813,7 +9852,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
       FCLOSE(f0);
     }
 
-    sprintf(ifn, "%s%02db.ai", ipr, k);
+    //sprintf(ifn, "%s%02db.ai", ipr, k);
+    CombineInFile(ifn, ipr, "ai", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_AI) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -9861,7 +9901,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
 	if (dd > 0) eai[k-k0][ia] /= dd;
       }
     }
-    sprintf(ifn, "%s%02db.rc", ipr, k);
+    //sprintf(ifn, "%s%02db.rc", ipr, k);
+    CombineInFile(ifn, ipr, "rc", k);
     f0 = OpenFileRO(ifn, &fh, &swp);
     if (f0 != NULL && fh.type == DB_RC) {
       for (nb = 0; nb < fh.nblocks; nb++) {
@@ -12337,6 +12378,10 @@ void SetOptionDBase(char *s, char *sp, int ip, double dp) {
   }
   if (0 == strcmp(s, "dbase:exk2h")) {
     _exk2h = ip;
+    return;
+  }
+  if (0 == strcmp(s, "dbase:comb4d")) {
+    _comb4d = ip;
     return;
   }
   if (0 == strcmp(s, "dbase:cmpetol")) {
