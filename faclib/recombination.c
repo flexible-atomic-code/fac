@@ -3376,7 +3376,8 @@ int PrepRRHeader(RR_HEADER *h, int nele, int m0) {
   return nqk;
 }
 
-int SaveRecRR0(int nlow, int *low, int nup, int *up, 
+int SaveRecRR0(int nlow, int *low, int nup, int *up,
+	       int auta, double emin, double emax,
 	       char *fn, int m0) {
   int i, j, k, ie, ip;
   TFILE *f;
@@ -3386,45 +3387,17 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
   RR_RECORD r;
   RR_HEADER rr_hdr;
   F_HEADER fhdr;
-  double e, emin, emax, emax0;
+  double e, emax0;
   double awmin, awmax;
   int nq, nqk, qkmo;
   ARRAY subte;
   int isub, n_tegrid0, n_egrid0, n_usr0;
-  int te_set, e_set, usr_set, iuta, auta, nele;
+  int te_set, e_set, usr_set, iuta, nele;
   double c, e0, e1;
   RANDIDX *rid0, *rid1;
   double tstart = WallTime();
 
   iuta = IsUTA();
-  if (_rr_uff < 0) {
-    auta = iuta && UTAGrid();
-  } else {
-    auta = 0;
-  }
-  emin = 1E10;
-  emax = 1E-10;
-  k = 0;
-  for (i = 0; i < nlow; i++) {
-    lev1 = GetLevel(low[i]);
-    for (j = 0; j < nup; j++) {
-      lev2 = GetLevel(up[j]);
-      e = lev2->energy - lev1->energy;
-      if (e > 0) k++;
-      if (e < emin && e > 0) emin = e;
-      if (e > emax) emax = e;
-      if (_rr_uff < 0) {
-	if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
-      } else {
-	if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
-      }
-    }
-  }
-  if (iuta && _rr_uff > 0) auta = 1;
-  
-  if (k == 0) {
-    return 0;
-  }
   
   if (tegrid[0] < 0) {
     te_set = 0;
@@ -3511,7 +3484,7 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
 	continue;
       }
     }
-    if (_rr_uff < 0 || (fn && !auta)) {
+    if (fn) {
       if (SkipBlock(fhdr.type)) {
 	e0 = e1;
 	continue;
@@ -3697,10 +3670,42 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
 
 int SaveRecRR1(int nlow, int *low, int nup, int *up, 
 	       char *fn, int m0) {
-  int i, r;
+  int i, j, k, auta, iuta, r;
+  double emin, emax, e;
+  LEVEL *lev1, *lev2;
 
+  iuta = IsUTA();
+  if (_rr_uff < 0) {
+    auta = iuta && UTAGrid();
+  } else {
+    auta = 0;
+  }
+  emin = 1E10;
+  emax = 1E-10;
+  k = 0;
+  for (i = 0; i < nlow; i++) {
+    lev1 = GetLevel(low[i]);
+    for (j = 0; j < nup; j++) {
+      lev2 = GetLevel(up[j]);
+      e = lev2->energy - lev1->energy;
+      if (e > 0) k++;
+      if (e < emin && e > 0) emin = e;
+      if (e > emax) emax = e;
+      if (_rr_uff < 0) {
+	if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+      } else {
+	if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
+      }
+    }
+  }
+  if (iuta && _rr_uff > 0) auta = 1;
+  
+  if (k == 0) {
+    return 0;
+  }
+  
   if (!IsUTA() || _rr_uff < 0) {
-    return SaveRecRR0(nlow, low, nup, up, fn, m0);
+    return SaveRecRR0(nlow, low, nup, up, auta, emin, emax, fn, m0);
   }
   
   int *ufu0, nuf0, nuu0, ufmin0, ufmax0, uumin0, uumax0;  
@@ -3714,13 +3719,13 @@ int SaveRecRR1(int nlow, int *low, int nup, int *up,
   if (nuf0 == 0 && nuf1 == 0) {
     if (nufu0 > 0) free(ufu0);
     if (nufu1 > 0) free(ufu1);
-    return SaveRecRR0(nlow, low, nup, up, fn, m0);
+    return SaveRecRR0(nlow, low, nup, up, auta, emin, emax, fn, m0);
   }
   if (nuu0 == 0 && nuu1 == 0) {
     if (_rr_uff == 0) {
       if (nufu0 > 0) free(ufu0);
       if (nufu1 > 0) free(ufu1);
-      return SaveRecRR0(nlow, low, nup, up, fn, m0);
+      return SaveRecRR0(nlow, low, nup, up, auta, emin, emax, fn, m0);
     }
   }
 
@@ -3755,7 +3760,7 @@ int SaveRecRR1(int nlow, int *low, int nup, int *up,
       _ff_urr[i].params = NULL;
       _ff_urr[i].strength = NULL;
     }
-    r = SaveRecRR0(nuf0, ufu0, nuf1, ufu1, NULL, m0);
+    r = SaveRecRR0(nuf0, ufu0, nuf1, ufu1, 1, emin, emax, NULL, m0);
   }
   if (_nuf0 > 0 && _nuu1 > 0) {
     _fu_urr = malloc(sizeof(RR_RECORD)*_nuf0*_nuu1);
@@ -3766,7 +3771,7 @@ int SaveRecRR1(int nlow, int *low, int nup, int *up,
       _fu_urr[i].params = NULL;
       _fu_urr[i].strength = NULL;
     }
-    r = SaveRecRR0(nuf0, ufu0, nuu1, ufu1+nuf1, NULL, m0);
+    r = SaveRecRR0(nuf0, ufu0, nuu1, ufu1+nuf1, 1, emin, emax, NULL, m0);
   }
   if (_nuu0 > 0 && _nuf1 > 0) {
     _uf_urr = malloc(sizeof(RR_RECORD)*_nuu0*_nuf1);
@@ -3777,11 +3782,11 @@ int SaveRecRR1(int nlow, int *low, int nup, int *up,
       _uf_urr[i].params = NULL;
       _uf_urr[i].strength = NULL;
     }
-    r = SaveRecRR0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL, m0);
+    r = SaveRecRR0(nuu0, ufu0+nuf0, nuf1, ufu1, 1, emin, emax, NULL, m0);
   }
   if (nufu0 > 0) free(ufu0);
   if (nufu1 > 0) free(ufu1);
-  r = SaveRecRR0(nlow, low, nup, up, fn, m0);
+  r = SaveRecRR0(nlow, low, nup, up, auta, emin, emax, fn, m0);
   if (_ff_urr) {
     for (i = 0; i < _nuf0*_nuf1; i++) {
       //free(_ff_urr[i].params);
@@ -3848,7 +3853,8 @@ int SaveRecRR(int nlow, int *low, int nup, int *up,
   return r;
 }
 
-int SaveAI0(int nlow, int *low, int nup, int *up, char *fn, 
+int SaveAI0(int nlow, int *low, int nup, int *up,
+	    int auta, double emin, double emax, char *fn, 
 	    double eref, int msub) {
 #ifdef PERFORM_STATISTICS
   STRUCT_TIMING structt;
@@ -3863,55 +3869,18 @@ int SaveAI0(int nlow, int *low, int nup, int *up, char *fn,
   AI_HEADER ai_hdr;
   AIM_HEADER ai_hdr1;
   F_HEADER fhdr;
-  double emin, emax, e, a, s, s1[MAXAIM];
+  double e, a, s, s1[MAXAIM];
   float rt[MAXAIM];
   TFILE *f;
   ARRAY subte;
   double c, e0, e1, b;
   int isub, n_egrid0;
-  int e_set, iuta, auta;
+  int e_set, iuta;
   RANDIDX *rid0, *rid1;
 
   double tstart = WallTime();
   
   iuta = IsUTA();
-  if (iuta && msub) {
-    printf("cannot call AITableMSub with UTA mode\n");
-    return -1;
-  }
-
-  if (nup <= 0 || nlow <= 0) return -1;
-
-  if (_ai_uff < 0) {
-    auta = iuta && UTAGrid();
-  } else {
-    auta = 0;
-  }
-  eref /= HARTREE_EV;
-  emin = 1E10;
-  emax = 1E-10;
-  k = 0;
-  for (i = 0; i < nlow; i++) {
-    lev1 = GetLevel(low[i]);
-    for (j = 0; j < nup; j++) {
-      lev2 = GetLevel(up[j]);
-      a = lev1->energy - lev2->energy;
-      if (a < 0) a -= eref;
-      if (a > 0) k++;
-      if (a < emin && a > 0) emin = a;
-      if (a > emax) emax = a;
-      if (_ai_uff < 0) {
-	if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
-      } else {
-	if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
-      }
-    }
-  }
-  if (iuta && _ai_uff > 0) auta = 1;
-
-  if (k == 0) {
-    return 0;
-  }
   /*
   if (!iuta) {
     AllocAICache();
@@ -3999,7 +3968,7 @@ int SaveAI0(int nlow, int *low, int nup, int *up, char *fn,
 	continue;
       }
     }
-    if (_ai_uff < 0 || (fn && !auta)) {
+    if (fn) {
       if (SkipBlock(fhdr.type)) {
 	e0 = e1;
 	continue;
@@ -4204,10 +4173,51 @@ int SaveAI0(int nlow, int *low, int nup, int *up, char *fn,
 
 int SaveAI1(int nlow, int *low, int nup, int *up, char *fn, 
 	    double eref, int msub) {
-  int i, r;
+  int i, j, k, iuta, auta, r;
+  double emin, emax, a;
+  LEVEL *lev1, *lev2;
+    
+  iuta = IsUTA();
+  if (iuta && msub) {
+    printf("cannot call AITableMSub with UTA mode\n");
+    return -1;
+  }
+
+  if (nup <= 0 || nlow <= 0) return -1;
+
+  if (_ai_uff < 0) {
+    auta = iuta && UTAGrid();
+  } else {
+    auta = 0;
+  }
+  eref = eref/HARTREE_EV;
+  emin = 1E10;
+  emax = 1E-10;
+  k = 0;
+  for (i = 0; i < nlow; i++) {
+    lev1 = GetLevel(low[i]);
+    for (j = 0; j < nup; j++) {
+      lev2 = GetLevel(up[j]);
+      a = lev1->energy - lev2->energy;
+      if (a < 0) a -= eref;
+      if (a > 0) k++;
+      if (a < emin && a > 0) emin = a;
+      if (a > emax) emax = a;
+      if (_ai_uff < 0) {
+	if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+      } else {
+	if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
+      }
+    }
+  }
+  if (iuta && _ai_uff > 0) auta = 1;
+
+  if (k == 0) {
+    return 0;
+  }
   
   if (!IsUTA() || _ai_uff < 0 || msub > 0) {
-    return SaveAI0(nlow, low, nup, up, fn, eref, msub);
+    return SaveAI0(nlow, low, nup, up, auta, emin, emax, fn, eref, msub);
   }
   
   int *ufu0, nuf0, nuu0, ufmin0, ufmax0, uumin0, uumax0;  
@@ -4221,13 +4231,13 @@ int SaveAI1(int nlow, int *low, int nup, int *up, char *fn,
   if (nuf0 == 0 && nuf1 == 0) {
     if (nufu0 > 0) free(ufu0);
     if (nufu1 > 0) free(ufu1);
-    return SaveAI0(nlow, low, nup, up, fn, eref, msub);
+    return SaveAI0(nlow, low, nup, up, auta, emin, emax, fn, eref, msub);
   }
   if (nuu0 == 0 && nuu1 == 0) {
     if (_ai_uff == 0) {
       if (nufu0 > 0) free(ufu0);
       if (nufu1 > 0) free(ufu1);
-      return SaveAI0(nlow, low, nup, up, fn, eref, msub);
+      return SaveAI0(nlow, low, nup, up, auta, emin, emax, fn, eref, msub);
     }
   }
 
@@ -4255,21 +4265,21 @@ int SaveAI1(int nlow, int *low, int nup, int *up, char *fn,
   if (_nuf0 > 0 && _nuf1 > 0 && _ai_uff > 0) {
     _ff_uai = malloc(sizeof(double)*_nuf0*_nuf1);
     for (i = 0; i < _nuf0*_nuf1; i++) _ff_uai[i] = 0.0;
-    r = SaveAI0(nuf0, ufu0, nuf1, ufu1, NULL, 0.0, 0);
+    r = SaveAI0(nuf0, ufu0, nuf1, ufu1, 1, emin, emax, NULL, 0.0, 0);
   }
   if (_nuf0 > 0 && _nuu1 > 0) {
     _fu_uai = malloc(sizeof(double)*_nuf0*_nuu1);
     for (i = 0; i < _nuf0*_nuu1; i++) _fu_uai[i] = 0.0;
-    r = SaveAI0(nuf0, ufu0, nuu1, ufu1+nuf1, NULL, 0.0, 0);
+    r = SaveAI0(nuf0, ufu0, nuu1, ufu1+nuf1, 1, emin, emax, NULL, 0.0, 0);
   }
   if (_nuu0 > 0 && _nuf1 > 0) {
     _uf_uai = malloc(sizeof(double)*_nuu0*_nuf1);
     for (i = 0; i < _nuu0*_nuf1; i++) _uf_uai[i] = 0.0;
-    r = SaveAI0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL, 0.0, 0);
+    r = SaveAI0(nuu0, ufu0+nuf0, nuf1, ufu1, 1, emin, emax, NULL, 0.0, 0);
   }
   if (nufu0 > 0) free(ufu0);
   if (nufu1 > 0) free(ufu1);
-  r = SaveAI0(nlow, low, nup, up, fn, eref, msub);
+  r = SaveAI0(nlow, low, nup, up, auta, emin, emax, fn, eref, msub);
   _ufmin0 = 0;
   _ufmax0 = -1;
   _uumin0 = 0;

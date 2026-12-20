@@ -2,6 +2,10 @@
 #ifndef _SYSDEF_H_ 
 #define _SYSDEF_H_ 1
 
+#undef OS_LINUX
+#undef OS_MAC
+#undef OS_UNIX
+#undef OS_WIN
 #undef f2cFortran
 #undef NAGf90Fortran
 #undef hpuxFortran

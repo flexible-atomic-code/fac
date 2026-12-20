@@ -307,12 +307,17 @@ fi
 # special flags for some OS
 case "$host_os" in
   *darwin*)
+    AC_DEFINE_UNQUOTED([OS_MAC])
     if test -n "$GCC"
     then
       AC_CHECK_LIB(cc_dynamic,main,LIBS="$LIBS -lcc_dynamic")
     fi
   ;;
+  *linux*)
+    AC_DEFINE_UNQUOTED([OS_LINUX])
+  ;;
   *)
+    AC_DEFINE_UNQUOTED([OS_UNIX])
   ;;
 esac
 

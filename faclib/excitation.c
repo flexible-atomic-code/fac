@@ -3875,7 +3875,9 @@ void PrepCEHeader(CE_HEADER *h, int nele, int msub) {
   h->usr_egrid = usr_egrid;
 }
 
-int SaveExcitation0(int nlow, int *low, int nup, int *up, int msub, char *fn) {
+int SaveExcitation0(int nlow, int *low, int nup, int *up,
+		    int nc, int auta, double emin, double emax,
+		    int msub, char *fn) {
 #ifdef PERFORM_STATISTICS
   STRUCT_TIMING structt;
   ANGULAR_TIMING angt;
@@ -3895,60 +3897,13 @@ int SaveExcitation0(int nlow, int *low, int nup, int *up, int msub, char *fn) {
   F_HEADER fhdr;
   ARRAY subte;
   int isub, n_tegrid0, n_egrid0, n_usr0;
-  int te_set, e_set, usr_set, iuta, auta;
-  double emin, emax, e, c;
-  double e0, e1, te0, ei;
+  int te_set, e_set, usr_set, iuta;
+  double e, c, e0, e1, te0, ei;
   double rmin, rmax, bethe[3];
-  int nc, ilow, iup;
+  int ilow, iup;
   RANDIDX *rid0, *rid1;
 
   iuta = IsUTA();
-  if (_ce_uff < 0) {
-    auta = iuta && UTAGrid();
-  } else {
-    auta = 0;
-  }
-  if (iuta && msub) {
-    printf("cannot call CETableMSub in UTA mode\n");
-    return -1;
-  }
-
-  nc = OverlapLowUp(nlow, low, nup, up);
-
-  emin = 1E10;
-  emax = 1E-10;
-  m = 0;
-  for (i = 0; i < nlow; i++) {
-    lev1 = GetLevel(low[i]);
-    for (j = 0; j < nup; j++) {
-      lev2 = GetLevel(up[j]);
-      e = lev2->energy - lev1->energy;
-      if (i < nlow-nc || j < nup-nc) e = fabs(e);
-      if (e > 0) {
-	m++;
-	e = Max(e, _minte);
-	if (e < emin && e > 0) emin = e;
-	if (e > emax) emax = e;
-	if (_ce_uff < 0) {
-	  if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
-	} else {
-	  if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
-	}
-      }
-    }
-  }
-  if (iuta && _ce_uff > 0) auta = 1;
-  
-  if (m == 0) {
-    return 0;
-  }
-
-  /*
-  if (!iuta) {
-    AllocCECache(msub);
-    PrepAngZStates(nlow, low, nup, up);
-  }
-  */
   ei = 1E31;
   for (j = 0; j < nup; j++) {
     lev2 = GetLevel(up[j]);
@@ -4072,7 +4027,7 @@ int SaveExcitation0(int nlow, int *low, int nup, int *up, int msub, char *fn) {
 	continue;
       }
     }
-    if (_ce_uff < 0 || (fn && !auta)) {
+    if (fn) {
       if (SkipBlock(fhdr.type)) {
 	e0 = e1;
 	continue;
@@ -4448,10 +4403,56 @@ int SaveExcitation0(int nlow, int *low, int nup, int *up, int msub, char *fn) {
 }
 
 int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
-  int i, r;
+  int i, r, m, j, nc, iuta, auta;
+  double emin, emax, e;
+  LEVEL *lev1, *lev2;
 
+  iuta = IsUTA();
+  if (_ce_uff < 0) {
+    auta = iuta && UTAGrid();
+  } else {
+    auta = 0;
+  }
+  
+  if (iuta && msub) {
+    printf("cannot call CETableMSub in UTA mode\n");
+    return -1;
+  }
+
+  nc = OverlapLowUp(nlow, low, nup, up);
+
+  emin = 1E10;
+  emax = 1E-10;
+  m = 0;
+  for (i = 0; i < nlow; i++) {
+    lev1 = GetLevel(low[i]);
+    for (j = 0; j < nup; j++) {
+      lev2 = GetLevel(up[j]);
+      e = lev2->energy - lev1->energy;
+      if (i < nlow-nc || j < nup-nc) e = fabs(e);
+      if (e > 0) {
+	m++;
+	e = Max(e, _minte);
+	if (e < emin && e > 0) emin = e;
+	if (e > emax) emax = e;
+	if (_ce_uff < 0) {
+	  if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+	} else {
+	  if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
+	}
+      }
+    }
+  }
+  
+  if (iuta && _ce_uff > 0) auta = 1;
+  
+  if (m == 0) {
+    return 0;
+  }
+
+  
   if (!IsUTA() || _ce_uff < 0 || msub > 0) {
-    return SaveExcitation0(nlow, low, nup, up, msub, fn);
+    return SaveExcitation0(nlow, low, nup, up, nc, auta, emin, emax, msub, fn);
   }
   
   int *ufu0, nuf0, nuu0, ufmin0, ufmax0, uumin0, uumax0;  
@@ -4474,13 +4475,13 @@ int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
   if (nuf0 == 0 && nuf1 == 0) {
     if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
     if (nufu0 > 0) free(ufu0);
-    return SaveExcitation0(nlow, low, nup, up, msub, fn);
+    return SaveExcitation0(nlow, low, nup, up, nc, auta, emin, emax, msub, fn);
   }
   if (nuu0 == 0 && nuu1 == 0) {
     if (_ce_uff == 0) {
       if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
       if (nufu0 > 0) free(ufu0);
-      return SaveExcitation0(nlow, low, nup, up, msub, fn);
+      return SaveExcitation0(nlow, low, nup, up, nc, auta, emin, emax, msub, fn);
     }
   }
 
@@ -4512,7 +4513,7 @@ int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
       _ff_uce[i].params = NULL;
       _ff_uce[i].strength = NULL;
     }
-    r = SaveExcitation0(nuf0, ufu0, nuf1, ufu1, msub, NULL);
+    SaveExcitation0(nuf0, ufu0, nuf1, ufu1, 0, 1, emin, emax, msub, NULL);
   }
   if (_nuf0 > 0 && _nuu1 > 0) {
     _fu_uce = malloc(sizeof(CE_RECORD)*_nuf0*_nuu1);
@@ -4520,7 +4521,7 @@ int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
       _fu_uce[i].params = NULL;
       _fu_uce[i].strength = NULL;
     }
-    r = SaveExcitation0(nuf0, ufu0, nuu1, ufu1+nuf1, msub, NULL);
+    SaveExcitation0(nuf0, ufu0, nuu1, ufu1+nuf1, 0, 1, emin, emax, msub, NULL);
   }
   if (_nuu0 > 0 && _nuf1 > 0) {
     _uf_uce = malloc(sizeof(CE_RECORD)*_nuu0*_nuf1);
@@ -4528,13 +4529,13 @@ int SaveExcitation1(int nlow, int *low, int nup, int *up, int msub, char *fn) {
       _uf_uce[i].params = NULL;
       _uf_uce[i].strength = NULL;
     }
-    r = SaveExcitation0(nuu0, ufu0+nuf0, nuf1, ufu1, msub, NULL);
+    SaveExcitation0(nuu0, ufu0+nuf0, nuf1, ufu1, 0, 1, emin, emax, msub, NULL);
   }
 
   if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
   if (nufu0 > 0) free(ufu0);
   
-  r = SaveExcitation0(nlow, low, nup, up, msub, fn);
+  r = SaveExcitation0(nlow, low, nup, up, 0, 1, emin, emax, msub, fn);
   if (_ff_uce) {
     for (i = 0; i < _nuf0*_nuf1; i++) {
       //free(_ff_uce[i].params);
