@@ -23,6 +23,11 @@
 #include "mpiutil.h"
 #include "global.h"
 
+#ifdef OS_MAC
+#include <mach/mach.h>
+#include <mach/task_info.h>
+#endif
+
 static char *rcsid="$Id: array.c,v 1.17 2005/07/20 19:43:19 mfgu Exp $";
 #if __GNUC__ == 2
 #define USE(var) static void * use_##var = (&use_##var, (void *) &var) 
@@ -760,7 +765,11 @@ double PeakRSS() {
   double s;
   struct rusage usage;
   if (getrusage(RUSAGE_SELF, &usage) == 0) {
+#ifdef OS_MAC
+    s = usage.ru_maxrss;
+#else
     s = usage.ru_maxrss*1e3;
+#endif
   } else {
     s = 0.0;
   }
@@ -769,7 +778,18 @@ double PeakRSS() {
 
 double CurrentRSS() {
   double s;
-  FILE *f;
+#ifdef OS_MAC
+  task_vm_info_data_t vmi;
+  mach_msg_type_number_t c = TASK_VM_INFO_COUNT;
+  kern_return_t r = task_info(mach_task_self(), TASK_VM_INFO,
+			      (task_info_t)&vmi, &c);
+  if (r != KERN_SUCCESS) {
+    s = 0.0;
+  } else {
+    s = vmi.resident_size;
+  }
+#else
+  FILE *f;  
   f = fopen("/proc/self/statm", "r");
   if (f == NULL) {
     s = 0.0;
@@ -784,6 +804,7 @@ double CurrentRSS() {
     }
   }
   fclose(f);
+#endif
   return s;
 }
 

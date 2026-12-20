@@ -67,6 +67,7 @@ static double ai_emin = 0.0;
 static int norm_mode = 1;
 static int sw_mode = 0;
 static int _itol_nmax = 0;
+static int _zp_nmax = 0;
 static int _ce_nmax = 0;
 static int _sp_trm = 1;
 static int _rates_block = RATES_BLOCK;
@@ -971,6 +972,11 @@ int SingleLevelBlock(int i, int nb, int nmx, int qmx) {
 
 void SetZeroPopComplex(ION *ion, int p, NCOMPLEX *nc) {
   ion->izp[p] = 0;
+  if (_zp_nmax > 0) {
+    if (ion->vnl[p]/100 > _zp_nmax) {
+      ion->izp[p] = 1;
+    }
+  }
 }
 
 int NewLevelBlock(int i, int q, int nb, NCOMPLEX *nc1, NCOMPLEX *nc0) {
@@ -4376,40 +4382,42 @@ void PrintIB(FILE *f, int i) {
   }
   k0--;
   zb /= na;
-  for (n = 0; n <= _vnmx; n++) {
-    fprintf(f, "%5s %11d", "ci", n);
-    for (k = 0; k < ions->dim; k++) {
-      fprintf(f, " %11.4E", _tci[n][k]);
+  if (i == 0) {
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "ci", n);
+      for (k = 0; k < ions->dim; k++) {
+	fprintf(f, " %11.4E", _tci[n][k]);
+      }
+      fprintf(f, "\n");
     }
-    fprintf(f, "\n");
-  }
-  for (n = 0; n <= _vnmx; n++) {
-    fprintf(f, "%5s %11d", "3r", n);
-    for (k = 0; k < ions->dim; k++) {
-      fprintf(f, " %11.4E", _t3r[n][k]);
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "3r", n);
+      for (k = 0; k < ions->dim; k++) {
+	fprintf(f, " %11.4E", _t3r[n][k]);
+      }
+      fprintf(f, "\n");
     }
-    fprintf(f, "\n");
-  }
-  for (n = 0; n <= _vnmx; n++) {
-    fprintf(f, "%5s %11d", "ai", n);
-    for (k = 0; k < ions->dim; k++) {
-      fprintf(f, " %11.4E", _tai[n][k]);
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "ai", n);
+      for (k = 0; k < ions->dim; k++) {
+	fprintf(f, " %11.4E", _tai[n][k]);
+      }
+      fprintf(f, "\n");
     }
-    fprintf(f, "\n");
-  }
-  for (n = 0; n <= _vnmx; n++) {
-    fprintf(f, "%5s %11d", "dc", n);
-    for (k = 0; k < ions->dim; k++) {
-      fprintf(f, " %11.4E", _tdc[n][k]);
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "dc", n);
+      for (k = 0; k < ions->dim; k++) {
+	fprintf(f, " %11.4E", _tdc[n][k]);
+      }
+      fprintf(f, "\n");
     }
-    fprintf(f, "\n");
-  }
-  for (n = 0; n <= _vnmx; n++) {
-    fprintf(f, "%5s %11d", "rr", n);
-    for (k = 0; k < ions->dim; k++) {
-      fprintf(f, " %11.4E", _trr[n][k]);
+    for (n = 0; n <= _vnmx; n++) {
+      fprintf(f, "%5s %11d", "rr", n);
+      for (k = 0; k < ions->dim; k++) {
+	fprintf(f, " %11.4E", _trr[n][k]);
+      }
+      fprintf(f, "\n");
     }
-    fprintf(f, "\n");
   }
   for (n = 0; n <= _vnmx; n++) {
     fprintf(f, "%5s %11d", "ion", n);
@@ -4504,36 +4512,36 @@ void PrintIB(FILE *f, int i) {
       }
       fprintf(f, "\n");
     }
-    for (n = 0; n <= _vnmx; n++) {
-      fprintf(f, "%5s %11d", "rion", n);
-      for (k = 0; k < ions->dim; k++) {
-	ion = (ION *) ArrayGet(ions, k);
-	double rion = _tci[n][k]+_tai[n][k];
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "rion", n);
+    for (k = 0; k < ions->dim; k++) {
+      ion = (ION *) ArrayGet(ions, k);
+      double rion = _tci[n][k]+_tai[n][k];
+      if (ion->nt > 0) {
+	rion /= ion->nt;
+      }
+      fprintf(f, " %11.4E", rion);
+    }
+    fprintf(f, "\n");
+  }
+  for (n = 0; n <= _vnmx; n++) {
+    fprintf(f, "%5s %11d", "rrec", n);
+    for (k = 0; k < ions->dim; k++) {
+      double rrec = _t3r[n][k]+_tdc[n][k]+_trr[n][k];
+      if (k == 0) {
+	if (ion0.nt > 0) {
+	  rrec /= ion0.nt;
+	}
+      } else {
+	ion = (ION *) ArrayGet(ions, k-1);
 	if (ion->nt > 0) {
-	  rion /= ion->nt;
+	  rrec /= ion->nt;
 	}
-	fprintf(f, " %11.4E", rion);
       }
-      fprintf(f, "\n");
+      fprintf(f, " %11.4E", rrec);
     }
-    for (n = 0; n <= _vnmx; n++) {
-      fprintf(f, "%5s %11d", "rrec", n);
-      for (k = 0; k < ions->dim; k++) {
-	double rrec = _t3r[n][k]+_tdc[n][k]+_trr[n][k];
-	if (k == 0) {
-	  if (ion0.nt > 0) {
-	    rrec /= ion0.nt;
-	  }
-	} else {
-	  ion = (ION *) ArrayGet(ions, k-1);
-	  if (ion->nt > 0) {
-	    rrec /= ion->nt;
-	  }
-	}
-	fprintf(f, " %11.4E", rrec);
-      }
-      fprintf(f, "\n");
-    }
+    fprintf(f, "\n");
   }
   fprintf(f, "%5s %11d %11.4E %11.4E %11.4E %11.4E %11d %11d %11d\n", "zbar",
 	  i, te, de, na, zb, (int)ion0.atom, k0, k1);
@@ -8361,6 +8369,10 @@ void SetOptionCRM(char *s, char *sp, int ip, double dp) {
   }
   if (0 == strcmp(s, "crm:ce_nmax")) {
     _ce_nmax = ip;
+    return;
+  }
+  if (0 == strcmp(s, "crm:zp_nmax")) {
+    _zp_nmax = ip;
     return;
   }
   if (0 == strcmp(s, "crm:ce_bethe")) {

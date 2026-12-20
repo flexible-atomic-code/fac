@@ -1173,9 +1173,9 @@ int SaveTransitionEB0(int nlow, int *low, int nup, int *up,
 
   return 0;
 }
-      
-int SaveTransition0(int nlow, int *low, int nup, int *up, 
-		    char *fn, int m) {
+  
+int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
+		    int auta, double emin, double emax, char *fn, int m) {
   int i, j, k, jup, ilo, ilo0, iup, iup0;
   TFILE *f;
   LEVEL *lev1, *lev2;
@@ -1186,10 +1186,9 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
   SYMMETRY *sym;
   STATE *st;
   double *s, *et, *a, trd, gf;
-  double e0, emin, emax;
-  int iuta, auta, ic0, ic1, nic0, nic1, nc, *nc0, *nc1, j0, j1, ntr;
+  int iuta, ic0, ic1, nic0, nic1, *nc0, *nc1, j0, j1, ntr;
   int imin, imax, jmin, jmax, nrs0, nrs1, ir, ir0, nele, k0, k1, nut;
-  double ep, em, wp, wm, w0, de, cp, cm, eg;
+  double e0, ep, em, wp, wm, w0, de, cp, cm, eg;
   CONFIG *c0, *c1;
   TR_DATUM *rd;
   int mj = 0xFF000000, mn = 0xFFFFFF;
@@ -1200,53 +1199,9 @@ int SaveTransition0(int nlow, int *low, int nup, int *up,
   RECOUPLE_TIMING recouplet;
   RAD_TIMING radt;
 #endif
-  
-  if (nlow <= 0 || nup <= 0) return -1;
 
-  k = 0;
-  emin = 1E10;
-  emax = 1E-10;
-
-  nc = OverlapLowUp(nlow, low, nup, up);
-  
   iuta = IsUTA();
-  if (_tr_uff < 0) {
-    auta = iuta && UTAGrid();
-  } else {
-    auta = 0;
-  }
-  nele = GetNumElectrons(low[0]);
-  eg = EGroundIon(nele);
   nut = GetNumULevels()+1;
-  for (i = 0; i < nlow; i++) {
-    lev1 = GetLevel(low[i]);
-    for (j = 0; j < nup; j++) {
-      lev2 = GetLevel(up[j]);
-      if (lev1->nele != lev2->nele) continue;
-      if (fn == NULL) {
-	if (low[i] >= 0 && up[j] >= 0) continue;
-      }
-      e0 = lev2->energy - lev1->energy;
-      if (i < nlow-nc || j < nup-nc) e0 = fabs(e0);
-      if (OutOfERange(lev1->energy-eg, lev2->energy-eg, e0)) continue;
-      if (e0 > 0) {
-	k++;
-	if (e0 < emin && e0 > 0) emin = e0;
-	if (e0 > emax) emax = e0;
-	if (_tr_uff < 0) {
-	  if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
-	} else {
-	  if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
-	}
-      }
-    }
-  }
-
-  if (iuta && _tr_uff > 0) auta = 1;
-  
-  if (k == 0) {
-    return 0;
-  }
     
   emin *= FINE_STRUCTURE_CONST;
   emax *= FINE_STRUCTURE_CONST;
@@ -1774,10 +1729,51 @@ int OverlapLowUp(int nlow, int *low, int nup, int *up) {
 
 int SaveTransition1(int nlow, int *low, int nup, int *up,
 		    char *fn, int m) {
-  int i, r;
+  int r, k, i, j, nc, iuta, auta, nele;
+  LEVEL *lev1, *lev2;
+  double eg, e0, emin, emax;
+
+  if (nlow <= 0 || nup <= 0) return 0;
+  
+  iuta = IsUTA();
+  if (_tr_uff < 0) {
+    auta = iuta && UTAGrid();
+  } else {
+    auta = 0;
+  }
+
+  nc = OverlapLowUp(nlow, low, nup, up);
+  
+  nele = GetNumElectrons(low[0]);
+  eg = EGroundIon(nele);
+  k = 0;
+  for (i = 0; i < nlow; i++) {
+    lev1 = GetLevel(low[i]);
+    for (j = 0; j < nup; j++) {
+      lev2 = GetLevel(up[j]);
+      if (lev1->nele != lev2->nele) continue;
+      e0 = lev2->energy - lev1->energy;
+      if (i < nlow-nc || j < nup-nc) e0 = fabs(e0);
+      if (OutOfERange(lev1->energy-eg, lev2->energy-eg, e0)) continue;
+      if (e0 > 0) {
+	k++;
+	if (e0 < emin && e0 > 0) emin = e0;
+	if (e0 > emax) emax = e0;
+	if (_tr_uff < 0) {
+	  if (lev1->n_basis > 0 || lev2->n_basis > 0) auta = 0;
+	} else {
+	  if (lev1->n_basis == 0 || lev2->n_basis == 0) auta = 1;
+	}
+      }
+    }
+  }
+
+  if (k == 0) return 0;
+		     
+  if (iuta && _tr_uff > 0) auta = 1;
   
   if (!IsUTA() || _tr_uff < 0) {
-    r = SaveTransition0(nlow, low, nup, up, fn, m);
+    r = SaveTransition0(nlow, low, nup, up, nc, auta, emin, emax, fn, m);
   } else {
     int *ufu0, nuf0, nuu0, ufmin0, ufmax0, uumin0, uumax0;  
     int *ufu1, nuf1, nuu1, ufmin1, ufmax1, uumin1, uumax1;  
@@ -1806,14 +1802,16 @@ int SaveTransition1(int nlow, int *low, int nup, int *up,
     if (nuf0 == 0 && nuf1 == 0) {
       if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
       if (nufu0 > 0) free(ufu0);
-      return SaveTransition0(nlow, low, nup, up, fn, m);
+      r = SaveTransition0(nlow, low, nup, up, nc, auta, emin, emax, fn, m);
+      return r;
     }
     
     if (nuu0 == 0 && nuu1 == 0) {
       if (_tr_uff == 0 || _sfu_nmax > 0) {
 	if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
 	if (nufu0 > 0) free(ufu0);
-	return SaveTransition0(nlow, low, nup, up, fn, m);
+	r = SaveTransition0(nlow, low, nup, up, nc, auta, emin, emax, fn, m);
+	return r;
       }
     }
     
@@ -1834,7 +1832,7 @@ int SaveTransition1(int nlow, int *low, int nup, int *up,
     _uf_utr = NULL;
     
     if (nuf0 > 0 && nuf1 > 0 && _tr_uff > 0) {
-      r = SaveTransition0(nuf0, ufu0, nuf1, ufu1, NULL, m);
+      SaveTransition0(nuf0, ufu0, nuf1, ufu1, 0, 1, emin, emax, NULL, m);
       _ff_utr = malloc(sizeof(TR_UTA)*_nuf0*_nuf1);
       for (i = 0; i < _nuf0*_nuf1; i++) {
 	_ff_utr[i].strength = 0;
@@ -1851,7 +1849,7 @@ int SaveTransition1(int nlow, int *low, int nup, int *up,
 	_fu_utr[i].sdev = 0;
 	_fu_utr[i].sci = 0;
       }
-      r = SaveTransition0(nuf0, ufu0, nuu1, ufu1+nuf1, NULL, m);
+      SaveTransition0(nuf0, ufu0, nuu1, ufu1+nuf1, 0, 1, emin, emax, NULL, m);
     }
     if (_nuu0 > 0 && _nuf1 > 0) {
       _uf_utr = malloc(sizeof(TR_UTA)*_nuu0*_nuf1);
@@ -1861,13 +1859,13 @@ int SaveTransition1(int nlow, int *low, int nup, int *up,
 	_uf_utr[i].sdev = 0;
 	_uf_utr[i].sci = 0;
       }
-      r = SaveTransition0(nuu0, ufu0+nuf0, nuf1, ufu1, NULL, m);
+      SaveTransition0(nuu0, ufu0+nuf0, nuf1, ufu1, 0, 1, emin, emax, NULL, m);
     }
 
     if (nufu1 > 0 && ufu1 != ufu0) free(ufu1);
     if (nufu0 > 0) free(ufu0);
     
-    r = SaveTransition0(nlow, low, nup, up, fn, m);
+    r = SaveTransition0(nlow, low, nup, up, nc, auta, emin, emax, fn, m);
 
     if (_ff_utr) {
       free(_ff_utr);
