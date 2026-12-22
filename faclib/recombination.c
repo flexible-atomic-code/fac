@@ -1398,7 +1398,7 @@ int BoundFreeOSUTA0(int m0, int kgf, int kgb, int kcf, int kcb,
   INTERACT_DATUM *idatum;
   int ns, k, ie, i0, i1, u0, i;
   CONFIG *c;
-  double ri[MAXRRNE], w0;
+  double ri[MAXRRNE], w0, wc, wd;
   
   idatum = NULL;  
   ns = GetInteract(&idatum, NULL, NULL, kgf, kgb, kcf, kcb, 0, 0, 1);  
@@ -1415,9 +1415,12 @@ int BoundFreeOSUTA0(int m0, int kgf, int kgb, int kcf, int kcb,
   if (k > 0) {
     *qb = k;
   }
+  wc = ConfigDegeneracy(ns-1, &idatum->bra[1]);
   if (idatum->s[1].nr < 2) {
     *kb = OrbitalIndex(idatum->s[1].n, idatum->s[1].kappa, 0.0);      
     k = RRRadialQk(rq, eb, *kb, *kb, m0, 1);
+    w0 = 1.0;
+    wd = 1.0/wc;
   } else {
     if (idatum->s[1].kappa >= 0) {
       i1 = -(1+idatum->s[1].kappa/2);
@@ -1439,16 +1442,18 @@ int BoundFreeOSUTA0(int m0, int kgf, int kgb, int kcf, int kcb,
       if (i == abs(i0)) *kb = k;
       k = RRRadialQk(ri, eb, k, k, m0, 1);
       for (ie = 0; ie < n_egrid; ie++) {
-	rq[ie] += ri[ie]*2*abs(u0)/w0;
+	rq[ie] += ri[ie]*2*abs(u0);
       }
       if (u0 < 0) u0 = -u0;
       else u0 = -(u0+1);
     }
+    wd = 1.0/(w0*wc);
   }
-  w0 = ConfigDegeneracy(ns-1, &idatum->bra[1]);
   for (ie = 0; ie < n_egrid; ie++) {
-    rq[ie] /= w0;
+    rq[ie] *= wd;
   }
+  
+  //printf("u0: %d %d %d %d %d %d %g %g %g %g\n", kgf,kcf,kgb,kcb,idatum->s[1].nr, idatum->s[1].kappa, w0,wc,wd,rq[0]);
   
   free(idatum->bra);
   free(idatum);
@@ -1522,7 +1527,8 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
     if (r < 0) return -1;
     wb = qb*(lev1->ilev+1.0)*(lev2->ilev+1.0);
     for (ie = 0; ie < n_egrid; ie++) {
-      tq[ie] = rq[ie]*wb;
+      tq[ie] = rq[ie]*wb;    
+      //printf("u1: %d %d %d %d %d %d %g %g %g\n", rec, f, qb, lev1->ilev+1, lev2->ilev+1, ie, wb, rq[ie], tq[ie]);
     }
   } else if (_rr_uff < 0 && lev1->n_basis > 0) {
     sym = GetSymmetry(lev1->pj);
