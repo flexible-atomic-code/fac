@@ -1040,16 +1040,10 @@ def read_ri(df):
                 else:
                     r['nx'].append(int(x[1]))
                     r['n'+x[0]].append(array([float(a) for a in x[2:]]))
-    r['nci'] = np.array(r['nci'])
-    r['n3r'] = np.array(r['n3r'])
-    r['nai'] = np.array(r['nai'])
-    r['nrr'] = np.array(r['nrr'])
-    r['ndc'] = np.array(r['ndc'])
-    r['nion'] = np.array(r['nion'])
-    r['nrec'] = np.array(r['nrec'])
-    r['nrion'] = np.array(r['nrion'])
-    r['nrrec'] = np.array(r['nrrec'])
-    r['nx'] = np.array(r['nx'])
+    for k in r.keys():
+        v = r[k]
+        if type(v)==type([]):
+            r[k] = np.aray(v)
     r['ks'] = np.arange(r['k0'], r['k1']+1)
     nn = len(r['nx'])
     nk = len(r['ks'])

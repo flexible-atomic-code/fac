@@ -11920,7 +11920,7 @@ int IntegrateSinCos(int j, double *x, double *y,
       n = m-s+1;
       if (m < j-1) {
 	i1 = n+1;
-	u[n] = potential->rad[i0+2*(m+1)];	
+	u[m+1] = potential->rad[i0+2*(m+1)];	
       } else {
 	i1 = n;
       }
