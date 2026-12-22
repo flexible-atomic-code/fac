@@ -1413,9 +1413,36 @@ int InteractingShells(INTERACT_DATUM **idatum,
 	memcpy(bra+m, cj->shells+j, sizeof(SHELL));
 	bra[m].nq = nqb;
 	nr = 2;
-      } else {
+      } else if (ci->shells[i].nr < 2 && cj->shells[j].nr < 2) {
 	memcpy(bra+m, ci->shells+i, sizeof(SHELL));
 	nr = ci->shells[i].nr;
+      } else {
+	nr = 2;
+	if ((ci->shells[i].kappa < 0 && cj->shells[j].kappa < 0) ||
+	    (ci->shells[i].kappa >= 0 && cj->shells[j].kappa >= 0)) {
+	  memcpy(bra+m, ci->shells+i, sizeof(SHELL));
+	} else if (ci->shells[i].kappa < 0 && cj->shells[j].kappa >= 0) {
+	  for (j++; j < cj->n_shells; j++) {	  
+	    k = CompareShell(ci->shells+i, cj->shells+j);
+	    if (k != 0) {
+	      j--;
+	      break;
+	    }
+	    nqk += cj->shells[j].nq;
+	  }
+	  memcpy(bra+m, ci->shells+i, sizeof(SHELL));
+	} else {
+	  for (i++; i < ci->n_shells; i++) {
+	    k = CompareShell(ci->shells+i, cj->shells+j);
+	    if (k != 0) {
+	      i--;
+	      break;
+	    }
+	    nqb += ci->shells[i].nq;
+	  }
+	  memcpy(bra+m, cj->shells+j, sizeof(SHELL));
+	  bra[m].nq = nqb;
+	}
       }
       qd = nqb-nqk;
       if (qd > 0) { /* bra has more electrons in the shell */

@@ -220,7 +220,7 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
 		    double te, int p1, int p2, int *ks, int *pk0, int *pk1) {
   int m2, ns, k0, k1, q1, w2, q2, m0, m1, u0, u1;
   int j1, j2, ia, ib, i0, i1, t0, t1, i, t, u;
-  double r, eg, w0, w1, e2, a;
+  double r, eg, w0, w1, wc, e2, a;
   CONFIG *c, *c1;
   INTERACT_DATUM *idatum;
   INTERACT_SHELL *s;
@@ -401,11 +401,13 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
   } else {
     r = (w1 - s[1].nq_ket)*(s[0].nq_ket);
   }
-  r /= ConfigDegeneracy(ns, idatum->bra)*w0*w1;
+  wc = ConfigDegeneracy(ns, idatum->bra);
+  r /= wc*w0*w1;
   r *= *strength;
   if (m0 != 0) {
     r = GF2RME(m0, te, r);
   }
+  //printf("u0: %d %d %d %d %g %g %g %g %g %g %g %d %d %d %d\n", kg0, kc0, kg1, kc1, te, *strength, r, (*strength)*r, w0, w1, wc, s[0].kappa, s[1].kappa, s[0].nr, s[1].nr);
   *strength = r;
   free(idatum->bra);
   free(idatum);

@@ -930,7 +930,7 @@ int IonizeStrengthUTA0(double *qku, double *qkc, double *te,
   double bethe, be0, c, cmax;
   double qke[MAXNUSR], qkd[MAXNUSR], sigma[MAXNUSR];
   int ns, nqk, i, j, i0, i1, u0, u;
-  double tol, x[MAXNE], logx[MAXNE], eb0, w0;
+  double tol, x[MAXNE], logx[MAXNE], eb0, w0, wc, wd;
   ORBITAL *orb;
   CONFIG *cfg;
   
@@ -991,7 +991,8 @@ int IonizeStrengthUTA0(double *qku, double *qkc, double *te,
     logx[i] = log(x[i]);
     xeg[i] = x[i];
   }
-  w0 = 1.0/(w0*ConfigDegeneracy(ns-1, &idatum->bra[1]));
+  wc = ConfigDegeneracy(ns-1, &idatum->bra[1]);
+  wd = 1.0/(w0*wc);
   bethe = 0.0;
   if (qk_mode == QK_CB) {
     for (u = abs(i0); u <= abs(i1); u++) {
@@ -1002,7 +1003,7 @@ int IonizeStrengthUTA0(double *qku, double *qkc, double *te,
       for (j = 0; j < NPARAMS; j++) {
 	qkd[j] = (cbo_params[ip+klb][j]/(*te)) * (PI/2.0);
       }
-      c = 2*abs(u0)*w0;
+      c = 2*abs(u0)*wd;
       for (i = 0; i < NPARAMS; i++) {
 	qkc[i] += qkd[i]*c;
       }
@@ -1012,7 +1013,7 @@ int IonizeStrengthUTA0(double *qku, double *qkc, double *te,
     CIRadialQkFromFit(NPARAMS, qkc, n_usr, xusr, log_xusr, qku);
   } else {
     for (u = abs(i0); u <= abs(i1); u++) {
-      c = 2*abs(u0)*w0;
+      c = 2*abs(u0)*wd;
       kb = OrbitalIndex(idatum->s[1].n, u0, 0.0);
       orb = GetOrbital(kb);
       klb = IonizeStrengthUTA0I(qkd, te, &be0, orb, x, logx);
