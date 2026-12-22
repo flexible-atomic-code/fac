@@ -107,6 +107,7 @@ static char _transmod_file[1024] = "";
 static double _ste = -1.0;
 static char _groupmod_file[1024] = "";
 static int _restart = 0;
+static int _print_empty = 0;
 
 #define _WSF0(sv, f) do{				\
     n = FWRITE(&(sv), sizeof(sv), 1, f);		\
@@ -1604,7 +1605,6 @@ int WriteTRHeader(TFILE *f, TR_HEADER *h) {
   WSF0(h->gauge);
   WSF0(h->mode);
   WSF0(h->multipole);
-  
   return m;
 }
 
@@ -1998,21 +1998,8 @@ int WriteTRRecord(TFILE *f, TR_RECORD *r, TR_EXTRA *rx, int utr) {
     return 0;
   }
   
-  if (tr_header.ntransitions == 0) {
-    SetLockMPI();
-    if (tr_header.ntransitions == 0) {
-      fheader[DB_TR-1].nblocks++;
-      FFLUSH(f);
-      n = WriteTRHeader(f, &tr_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    tr_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    tr_header.ntransitions += 1;
-  }
+  tr_header.ntransitions += 1;
   
 #ifdef USEBF
   if (!utr) {
@@ -2059,21 +2046,8 @@ int WriteTRRecord(TFILE *f, TR_RECORD *r, TR_EXTRA *rx, int utr) {
 int WriteTRFRecord(TFILE *f, TRF_RECORD *r) {
   int n, i, m = 0;
 
-  if (trf_header.ntransitions == 0) {
-    SetLockMPI();
-    if (trf_header.ntransitions == 0) {
-      fheader[DB_TRF-1].nblocks++;
-      FFLUSH(f);
-      n = WriteTRFHeader(f, &trf_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    trf_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    trf_header.ntransitions += 1;
-  }
+  trf_header.ntransitions += 1;
   
 #ifdef USEBF
   BFileCheckBuf(f,		
@@ -2101,21 +2075,8 @@ int WriteCERecord(TFILE *f, CE_RECORD *r) {
   int n, i;
   int m0, m = 0;
     
-  if (ce_header.ntransitions == 0) {
-    SetLockMPI();
-    if (ce_header.ntransitions == 0) {
-      fheader[DB_CE-1].nblocks++;
-      FFLUSH(f);
-      n = WriteCEHeader(f, &ce_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    ce_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    ce_header.ntransitions += 1;
-  }
+  ce_header.ntransitions += 1;
   
   if (ce_header.msub) {
     m0 = r->nsub;
@@ -2178,21 +2139,8 @@ int WriteCEFRecord(TFILE *f, CEF_RECORD *r) {
   int n, i;
   int m0, m = 0;
 
-  if (cef_header.ntransitions == 0) {
-    SetLockMPI();
-    if (cef_header.ntransitions == 0) {
-      fheader[DB_CEF-1].nblocks++;
-      FFLUSH(f);
-      n = WriteCEFHeader(f, &cef_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    cef_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    cef_header.ntransitions += 1;
-  }
+  cef_header.ntransitions += 1;
   
   m0 = cef_header.n_egrid;
 #ifdef USEBF
@@ -2236,21 +2184,8 @@ int WriteCEMFRecord(TFILE *f, CEMF_RECORD *r) {
   int n, i;
   int m0, m = 0;
 
-  if (cemf_header.ntransitions == 0) {
-    SetLockMPI();
-    if (cemf_header.ntransitions == 0) {
-      fheader[DB_CEMF-1].nblocks++;
-      FFLUSH(f);
-      n = WriteCEMFHeader(f, &cemf_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    cemf_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    cemf_header.ntransitions += 1;
-  }
+  cemf_header.ntransitions += 1;
   
   m0 = cemf_header.n_thetagrid * cemf_header.n_phigrid;
   int m1 = cemf_header.n_egrid * m0;
@@ -2295,21 +2230,8 @@ int WriteRORecord(TFILE *f, RO_RECORD *r) {
   int n;
   int m = 0;
 
-  if (ro_header.ntransitions == 0) {
-    SetLockMPI();
-    if (ro_header.ntransitions == 0) {
-      fheader[DB_RO-1].nblocks++;
-      FFLUSH(f);
-      n = WriteROHeader(f, &ro_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    ro_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    ro_header.ntransitions += 1;
-  }
+  ro_header.ntransitions += 1;
   
 #ifdef USEBF
   BFileCheckBuf(f,		
@@ -2335,21 +2257,8 @@ int WriteCXRecord(TFILE *f, CX_RECORD *r) {
   int n, i;
   int m = 0;
 
-  if (cx_header.ntransitions == 0) {
-    SetLockMPI();
-    if (cx_header.ntransitions == 0) {
-      fheader[DB_CX-1].nblocks++;
-      FFLUSH(f);
-      n = WriteCXHeader(f, &cx_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    cx_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    cx_header.ntransitions += 1;
-  }
+  cx_header.ntransitions += 1;
   
 #ifdef USEBF
   BFileCheckBuf(f,		
@@ -2379,21 +2288,8 @@ int WriteRCRecord(TFILE *f, RC_RECORD *r) {
   int n, i, m0;
   int m = 0;
 
-  if (rc_header.ntransitions == 0) {
-    SetLockMPI();
-    if (rc_header.ntransitions == 0) {
-      fheader[DB_RC-1].nblocks++;
-      FFLUSH(f);
-      n = WriteRCHeader(f, &rc_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    rc_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    rc_header.ntransitions += 1;
-  }
+  rc_header.ntransitions += 1;
 
   m0 = rc_header.nte*rc_header.nde;
 #ifdef USEBF
@@ -2423,21 +2319,8 @@ int WriteRRRecord(TFILE *f, RR_RECORD *r) {
   int n, i;
   int m = 0, m0;
 
-  if (rr_header.ntransitions == 0) {
-    SetLockMPI();
-    if (rr_header.ntransitions == 0) {
-      fheader[DB_RR-1].nblocks++;
-      FFLUSH(f);
-      n = WriteRRHeader(f, &rr_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    rr_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    rr_header.ntransitions += 1;
-  }
+  rr_header.ntransitions += 1;
   
 #ifdef USEBF
   if (rr_header.qk_mode == QK_FIT) {
@@ -2490,21 +2373,9 @@ int WriteAIRecord(TFILE *f, AI_RECORD *r) {
     return 0;
   }
   
-  if (ai_header.ntransitions == 0) {
-    SetLockMPI();
-    if (ai_header.ntransitions == 0) {
-      fheader[DB_AI-1].nblocks++;
-      FFLUSH(f);
-      WriteAIHeader(f, &ai_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    ai_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    ai_header.ntransitions += 1;
-  }
+  ai_header.ntransitions += 1;
+
 #ifdef USEBF
   BFileCheckBuf(f,		
 		sizeof(r->b)+
@@ -2527,21 +2398,9 @@ int WriteAIRecord(TFILE *f, AI_RECORD *r) {
 int WriteAIMRecord(TFILE *f, AIM_RECORD *r) {
   int i, n, m = 0;
 
-  if (aim_header.ntransitions == 0) {
-    SetLockMPI();
-    if (aim_header.ntransitions == 0) {
-      fheader[DB_AIM-1].nblocks++;
-      FFLUSH(f);
-      WriteAIMHeader(f, &aim_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    aim_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    aim_header.ntransitions += 1;
-  }
+  aim_header.ntransitions += 1;
+
 #ifdef USEBF
   BFileCheckBuf(f,
 	       sizeof(r->b)+
@@ -2571,21 +2430,9 @@ int WriteCIRecord(TFILE *f, CI_RECORD *r) {
   int n, i;
   int m = 0, m0;
 
-  if (ci_header.ntransitions == 0) {
-    SetLockMPI();
-    if (ci_header.ntransitions == 0) {
-      fheader[DB_CI-1].nblocks++;
-      FFLUSH(f);
-      WriteCIHeader(f, &ci_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    ci_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    ci_header.ntransitions += 1;
-  }
+  ci_header.ntransitions += 1;
+
 #ifdef USEBF
   BFileCheckBuf(f,
 		sizeof(r->b)+
@@ -2623,21 +2470,8 @@ int WriteCIMRecord(TFILE *f, CIM_RECORD *r) {
   int n, i;
   int m = 0, m0;
 
-  if (cim_header.ntransitions == 0) {
-    SetLockMPI();
-    if (cim_header.ntransitions == 0) {
-      fheader[DB_CIM-1].nblocks++;
-      FFLUSH(f);
-      WriteCIMHeader(f, &cim_header);
-      FFLUSH(f);
-    }
 #pragma omp atomic
-    cim_header.ntransitions += 1;
-    ReleaseLockMPI();
-  } else {
-#pragma omp atomic
-    cim_header.ntransitions += 1;
-  }
+  cim_header.ntransitions += 1;
   
   m0 = r->nsub*cim_header.n_usr;
 #ifdef USEBF
@@ -4577,7 +4411,7 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
   CX_HEADER *cx_hdr;
   RC_HEADER *rc_hdr;
   long int p;
-  int ihdr;
+  int ihdr, n;
 
   if (f == NULL) return 0;
   
@@ -4598,6 +4432,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     tr_header.position = p;
     tr_header.length = 0;
     tr_header.ntransitions = 0;
+    n = WriteTRHeader(f, &tr_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_CE:
     ce_hdr = (CE_HEADER *) rhdr;
@@ -4605,6 +4441,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     ce_header.position = p;
     ce_header.length = 0;
     ce_header.ntransitions = 0;
+    n = WriteCEHeader(f, &ce_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_RR:
     rr_hdr = (RR_HEADER *) rhdr;
@@ -4612,6 +4450,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     rr_header.position = p;
     rr_header.length = 0;
     rr_header.ntransitions = 0;
+    n = WriteRRHeader(f, &rr_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_AI:
     ai_hdr = (AI_HEADER *) rhdr;
@@ -4619,6 +4459,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     ai_header.position = p;
     ai_header.length = 0;
     ai_header.ntransitions = 0;
+    n = WriteAIHeader(f, &ai_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_CI:    
     ci_hdr = (CI_HEADER *) rhdr;
@@ -4626,6 +4468,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     ci_header.position = p;
     ci_header.length = 0;
     ci_header.ntransitions = 0;
+    n = WriteCIHeader(f, &ci_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_SP:
     sp_hdr = (SP_HEADER *) rhdr;
@@ -4654,6 +4498,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     aim_header.position = p;
     aim_header.length = 0;
     aim_header.ntransitions = 0;
+    n = WriteAIMHeader(f, &aim_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_CIM:
     cim_hdr = (CIM_HEADER *) rhdr;
@@ -4661,6 +4507,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     cim_header.position = p;
     cim_header.length = 0;
     cim_header.ntransitions = 0;
+    n = WriteCIMHeader(f, &cim_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_ENF:
     enf_hdr = (ENF_HEADER *) rhdr;
@@ -4676,6 +4524,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     trf_header.position = p;
     trf_header.length = 0;
     trf_header.ntransitions = 0;
+    n = WriteTRFHeader(f, &trf_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_CEF:
     cef_hdr = (CEF_HEADER *) rhdr;
@@ -4683,6 +4533,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     cef_header.position = p;
     cef_header.length = 0;
     cef_header.ntransitions = 0;
+    n = WriteCEFHeader(f, &cef_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_CEMF:
     cemf_hdr = (CEMF_HEADER *) rhdr;
@@ -4690,6 +4542,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     cemf_header.position = p;
     cemf_header.length = 0;
     cemf_header.ntransitions = 0;
+    n = WriteCEMFHeader(f, &cemf_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_RO:
     ro_hdr = (RO_HEADER *) rhdr;
@@ -4697,6 +4551,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     ro_header.position = p;
     ro_header.length = 0;
     ro_header.ntransitions = 0;
+    n = WriteROHeader(f, &ro_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_CX:
     cx_hdr = (CX_HEADER *) rhdr;
@@ -4704,6 +4560,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     cx_header.position = p;
     cx_header.length = 0;
     cx_header.ntransitions = 0;
+    n = WriteCXHeader(f, &cx_header);
+    fheader[ihdr].nblocks++;
     break;
   case DB_RC:
     rc_hdr = (RC_HEADER *) rhdr;
@@ -4711,6 +4569,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     rc_header.position = p;
     rc_header.length = 0;
     rc_header.ntransitions = 0;
+    n = WriteRCHeader(f, &rc_header);
+    fheader[ihdr].nblocks++;
     break;
   default:
     break;
@@ -4829,9 +4689,9 @@ int DeinitFile(TFILE *f, F_HEADER *fhdr) {
     break;
   case DB_RC:
     FSEEK(f, rc_header.position, SEEK_SET);
-    if (rc_header.length > 0 || rc_header.nde == 0) {
-      n = WriteRCHeader(f, &rc_header);
-    }
+    //if (rc_header.length > 0 || rc_header.nde == 0) {
+    n = WriteRCHeader(f, &rc_header);
+    //}
     break;
   default:
     break;
@@ -5567,7 +5427,7 @@ int PrintENFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 double OscillatorStrength(int m, double e, double s, double *ga) {
   int m2;
   double aw, x;
-
+  
   aw = FINE_STRUCTURE_CONST * e;
   if (itrf == 0 && m != 0) {
     m2 = 2*abs(m);
@@ -5580,6 +5440,7 @@ double OscillatorStrength(int m, double e, double s, double *ga) {
   } else {
     x = s;
   }
+
   if (ga) {
     *ga = x*2.0*pow(aw,2)*FINE_STRUCTURE_CONST;
   }  
@@ -5780,7 +5641,7 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadTRHeader(f1, &h, swp, &utr);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       nb++;
       continue;      
     }
@@ -6011,7 +5872,7 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCEHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       free(h.tegrid);
       free(h.egrid);
       free(h.usr_egrid);
@@ -6159,7 +6020,7 @@ int PrintCEFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCEFHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       free(h.tegrid);
       free(h.egrid);
       nb++;
@@ -6275,7 +6136,7 @@ int PrintCEMFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCEMFHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       free(h.tegrid);
       free(h.egrid);
       free(h.thetagrid);
@@ -6408,7 +6269,7 @@ int PrintROTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadROHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       nb++;
       continue;
     }    
@@ -6475,7 +6336,7 @@ int PrintCXTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCXHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       free(h.e0);
       nb++;
       continue;
@@ -6561,7 +6422,7 @@ int PrintRCTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadRCHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       nb++;
       continue;
     }
@@ -6639,7 +6500,7 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadRRHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       free(h.tegrid);
       free(h.egrid);
       free(h.usr_egrid);
@@ -6790,7 +6651,7 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadAIHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       free(h.egrid);
       nb++;
       continue;
@@ -6940,7 +6801,7 @@ int PrintAIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadAIMHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       free(h.egrid);
       nb++;
       continue;
@@ -7028,7 +6889,7 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCIHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       free(h.tegrid);
       free(h.egrid);
       free(h.usr_egrid);
@@ -7158,7 +7019,7 @@ int PrintCIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadCIMHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       free(h.egrid);
       free(h.usr_egrid);
       nb++;
@@ -7277,7 +7138,7 @@ int PrintSPTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadSPHeader(f1, &h, swp, &utr);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       nb++;
       continue;
     }
@@ -7445,7 +7306,7 @@ int PrintRTTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadRTHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       nb++;
       continue;
     }
@@ -7523,7 +7384,7 @@ int PrintDRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   while (1) {
     nh = ReadDRHeader(f1, &h, swp);
     if (nh == 0) break;
-    if (h.ntransitions == 0) {
+    if (_print_empty == 0 && h.ntransitions == 0) {
       nb++;
       continue;
     }
@@ -8975,6 +8836,7 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     for (i = 0; i < sbk; i++) eo[k-k0][i] = 0;
     muta[k-k0] = 0;
   }
+
   if (frp1 != NULL) {
     for (k = k1; k >= k0; k--) {
       CombineInFile(ifn, ipr, "rp", k);
@@ -8997,6 +8859,7 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     }
     fclose(frp1);
   }
+
   sprintf(ofn, "%s%02d%02db.uf", opr, k0j, k1);
   frp1 = fopen(ofn, "w");
   if (frp1 != NULL) {
@@ -9036,6 +8899,7 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
       break;
     }
   }
+
   iuta0 = iuta;
   for (i = 0; i < 7; i++) {
     sprintf(ofn, "%s%02d%02db.%s", opr, k0j, k1, ext[i]);
@@ -9323,7 +9187,8 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     wt1 = WallTime();
     printf(" %d %.3e\n", clevs, wt1-wt0);
   }
-  rrq = malloc(sbk*clevs);
+
+  rrq = malloc(sizeof(char)*sbk*clevs);
   for (i = 0; i < sbk*clevs; i++) rrq[i] = 0;
   for (k = k1; k >= k0; k--) {
     //sprintf(ifn, "%s%02db.en", ipr, k);
@@ -9339,6 +9204,7 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
     wt0 = WallTime();
     printf("writing level file: %d %d %s ...", z, k, ifn);
     fflush(stdout);
+
     e0 = 1e30;
     for (nb = 0; nb < fh.nblocks; nb++) {
       iuta = muta[k-k0];
@@ -9374,14 +9240,18 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
 	  }
 	  nklevs[k-k0]++;
 	  if (k > 1) {
-	    if (0 == FillClosedShell(k, &r0, nc0, sn0, nm0)) {
+	    n = FillClosedShell(k, &r0, nc0, sn0, nm0);
+	    if (n == 0) {
 	      n = StrSplit(nm0, '.');
 	      i0 = 0;
 	      for (t = 0; t < n; t++) {
 		i1 = i0;
 		while(isdigit(nm0[i1])) i1++;
 		i2 = i1;
-		while(nm0[i2] != '-' && nm0[i2] != '+') i2++;
+		while(nm0[i2] != '-' &&
+		      nm0[i2] != '+' &&
+		      nm0[i2] != 'a' &&
+		      !isupper(nm0[i2])) i2++;
 		i2++;
 		i3 = i2;
 		while(isdigit(nm0[i3])) i3++;
@@ -12372,6 +12242,11 @@ void SetCombEx(char *s) {
 }
 
 void SetOptionDBase(char *s, char *sp, int ip, double dp) {
+  
+  if (0 == strcmp(s, "dbase:print_empty")) {
+    _print_empty = ip;
+    return;
+  }
   if (0 == strcmp(s, "dbase:combex")) {
     SetCombEx(sp);
     return;

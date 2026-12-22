@@ -438,6 +438,7 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, kmi=1, km=7):
         ni = nv
     if ni > nv:
         ni = nv
+    
     if km < 0:
         r = {}
         r['nm'] = nm

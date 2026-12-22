@@ -4545,6 +4545,12 @@ void PrintIB(FILE *f, int i) {
   }
   fprintf(f, "%5s %11d %11.4E %11.4E %11.4E %11.4E %11d %11d %11d\n", "zbar",
 	  i, te, de, na, zb, (int)ion0.atom, k0, k1);
+  fprintf(f, "%5s %11d", "nele", ion0.nele);
+  for (k = 0; k < ions->dim; k++) {
+    ion = (ION *) ArrayGet(ions, k);
+    fprintf(f, " %11d", ion->nele);
+  }
+  fprintf(f, "\n");
   char sbuf[2048], ibuf[64];
   if (ProcID() >= 0) {
     sprintf(sbuf, "pid=%06d %5d %11.4E", ProcID(), i, ion0.nt/na);

@@ -55,7 +55,8 @@ typedef struct {
 
 typedef struct {
   float strength;
-  float energy;
+  float mean;
+  float shift;
   float sdev;
   float sci;
   int k0;
@@ -154,33 +155,48 @@ int GetTransitionMode(void) {
   return transition_option.mode;
 }
 
+double GF2RME(int m, double te, double gf) {
+  double r;
+  
+  m = 2*abs(m);
+  r = (gf/te) * (m+1.0);
+  if (m > 2) {
+    r /= pow(FINE_STRUCTURE_CONST*te, m-2);
+  }
+  r = sqrt(r);
+  return r;
+}
+
 int TRMultipoleUTA0I(double *strength, TR_EXTRA *rx, INTERACT_DATUM *idatum,
 		     int m0, int k0, int k1, int p1, int p2, int j1, int j2,
 		     int ns, int *ks, int ia, int ib, double te) {
 
   int m, m2;
-  double aw, qw1, qw2, r;
+  double aw, qw1, qw2, r, s;
 
   *strength = 0.0;
+  rx->energy = 0.0;
+  rx->sdev = 0.0;
   if (m0 == 0) {
     m = abs(j1-j2)/2;
     if (m == 0) m += 1;
     if (IsEven(p1+p2+m)) m = -m;
   } else {
     m = m0;
+    if (m > 0 && IsEven(p1+p2+m)) return 0;
+    if (m < 0 && IsOdd(p1+p2-m)) return 0;
   }
   m2 = 2*abs(m);
   if ((_uta_e1 && m != -1) || !Triangle(j1, j2, m2)) {
     return 0;
   }
-  rx->energy = te;
-  aw = FINE_STRUCTURE_CONST * rx->energy;
+  aw = FINE_STRUCTURE_CONST * te;
   if (aw < 0.0) {
     return 0;
   }
   
-  if (ks) {
-    rx->energy += ConfigEnergyShift(ns, idatum->bra, ia, ib, m2);
+  if (ks) {    
+    rx->energy = ConfigEnergyShift(ns, idatum->bra, ia, ib, m2);
     r = ConfigEnergyVariance(ns, idatum->bra, ia, ib, m2);
     rx->sdev = sqrt(r);
   } else {
@@ -194,12 +210,8 @@ int TRMultipoleUTA0I(double *strength, TR_EXTRA *rx, INTERACT_DATUM *idatum,
     r = MultipoleRadialFR(aw, m, k0, k1, transition_option.gauge);
   }
 
-  if (m0 == 0) {
-    *strength = OscillatorStrength(m, rx->energy, r, &r);
-  } else {
-    *strength = r*r;
-  }
-  
+  *strength = OscillatorStrength(m, te, r, &s);
+
   return m;
 }
 
@@ -208,10 +220,11 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
 		    double te, int p1, int p2, int *ks, int *pk0, int *pk1) {
   int m2, ns, k0, k1, q1, w2, q2, m0, m1, u0, u1;
   int j1, j2, ia, ib, i0, i1, t0, t1, i, t, u;
-  double r, eg, w0, w1;
+  double r, eg, w0, w1, e2, a;
   CONFIG *c, *c1;
   INTERACT_DATUM *idatum;
   INTERACT_SHELL *s;
+  TR_EXTRA ri;
 
   m0 = m;
   *pk0 = -1;
@@ -341,6 +354,9 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
   } else {
     m = 0;
     u = u1;
+    rx->energy = 0.0;
+    rx->sdev = 0.0;
+    e2 = 0.0;
     for (i = abs(i0); i <= abs(i1); i++) {
       GetJLFromKappa(u0, &j1, &p1);
       k0 = OrbitalIndex(s[0].n, u0, 0.0);
@@ -350,10 +366,13 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
 	GetJLFromKappa(u1, &j2, &p2);
 	k1 = OrbitalIndex(s[1].n, u1, 0.0);
 	p2 /= 2;
-	m1 = TRMultipoleUTA0I(&r, rx, idatum, m0, k0, k1, p1, p2, j1, j2,
+	m1 = TRMultipoleUTA0I(&r, &ri, idatum, m0, k0, k1, p1, p2, j1, j2,
 			      ns, ks, ia, ib, te);
 	if (m1) {
 	  *strength += r;
+	  rx->energy += r*ri.energy;
+	  rx->sdev += r*ri.sdev*ri.sdev;
+	  e2 += r*ri.energy*ri.energy;
 	  if (m == 0) m = m1;
 	  else if (m < 0) {
 	    if (m1 < 0 && m1 > m) m = m1;
@@ -368,17 +387,26 @@ int TRMultipoleUTA0(double *strength, TR_EXTRA *rx,
       if (u0 < 0) u0 = -u0;
       else u0 = -(u0+1);
     }    
+    if (*strength > 0) {
+      rx->energy /= *strength;
+      rx->sdev /= *strength;
+      e2 /= *strength;
+      e2 -= rx->energy*rx->energy;
+      rx->sdev = sqrt(rx->sdev + e2);      
+    }
   }
-
+  
   if (s[0].nq_bra > s[0].nq_ket) {
     r = (w0 - s[0].nq_ket)*(s[1].nq_ket);
   } else {
     r = (w1 - s[1].nq_ket)*(s[0].nq_ket);
   }
   r /= ConfigDegeneracy(ns, idatum->bra)*w0*w1;
-
-  *strength *= r;
-  
+  r *= *strength;
+  if (m0 != 0) {
+    r = GF2RME(m0, te, r);
+  }
+  *strength = r;
   free(idatum->bra);
   free(idatum);
   if (ks && m == -1) {
@@ -398,7 +426,7 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
   TR_UTA *rr;
   int kg0, kc0, kg1, kc1, iuu, iuf, u;
   int r, t, j, jf, p, k, mk, m0, p1, p2, k0, k1;
-  double wb, si, te, wm, eg, w1, w2, xe, xe2, xs, xc;
+  double wb, si, te, wm, eg, w1, w2, xe, xe2, xs, xc, es, a;
 
   m0 = m;
   *strength = 0.0;
@@ -421,7 +449,7 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
   
   te = lev2->energy - lev1->energy;
   if (te <= 0) return 0;
-
+  
   kg0 = -1;
   kg1 = -1;
   kc0 = -1;
@@ -460,7 +488,12 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
 	  wb *= (jf+1.0)/fabs(cfgf->sweight);
 	  wb *= w1*w2;
 	  si = rr->strength;
-	  if (m0) si *= si;
+	  if (rr->mean <= 0.0) continue;
+	  if (m0 != 0) {	    
+	    si = OscillatorStrength(m0, te, si, &a);
+	  } else {
+	    si = (te/rr->mean)*si;
+	  }
 	  if (wb > wm) {
 	    wm = wb;
 	    mk = k;
@@ -470,7 +503,9 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
 	  *strength += wb*si;
 	}
       }
-      if (m0 != 0) *strength = sqrt(*strength);
+    }
+    if (m0 != 0) {
+      *strength = GF2RME(m0, te, *strength);
     }
     rx->energy = te;
     rx->sdev = 0.0;
@@ -482,8 +517,15 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
     k = TRMultipoleUTA0(strength, rx, m, lev1->iham, lev2->iham,
 			lev1->pb, lev2->pb, te, p1, p2, ks, pk0, pk1);
     wb = (lev1->ilev+1.0)*(lev2->ilev+1.0);
-    *strength *= wb;
-    if (m0 != 0) *strength = sqrt(*strength);
+    if (m0 != 0) {
+      *strength *= sqrt(wb);
+    } else {
+      *strength *= wb;
+    }
+    a = te*0.5;
+    xe = rx->energy;
+    if (xe < -a) xe = -a;
+    rx->energy = te + xe;
     rx->sci = 1.0;
     return k;
   }
@@ -503,11 +545,14 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       if (s->kgroup != kg0 || lev2->iham != kg1 ||
 	  s->kcfg != kc0 || lev2->pb != kc1) {
 	k = TRMultipoleUTA0(&si, rx, m, s->kgroup, lev2->iham,
-			    s->kcfg, lev2->pb, te, p1, p2, NULL, &k0, &k1);
+			    s->kcfg, lev2->pb, te, p1, p2, ks, &k0, &k1);
 	kg0 = s->kgroup;
 	kg1 = lev2->iham;
 	kc0 = s->kcfg;
 	kc1 = lev2->pb;
+	if (m0 != 0) {
+	  si = OscillatorStrength(m0, te, si, &a);
+	}
       }
       if (k == 0) continue;
       wb = (j+1.0)*(lev2->ilev+1.0);
@@ -533,9 +578,11 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       xc /= wb;
       xe2 = xe2 - xe*xe;
       if (xe2 < 0) xe2 = 0.0;
-    }      
-    rx->energy = xe;
-    rx->sdev = sqrt(xs + xe2);
+    }
+    a = te*0.5;
+    if (xe < -a) xe = -a;
+    rx->energy = te + xe;
+    rx->sdev = sqrt(xs/2 + xe2);
     rx->sci = xc;
   } else if (_tr_uff < 0 && lev2->n_basis > 0) {
     sym = GetSymmetry(lev2->pj);
@@ -552,11 +599,14 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       if (lev1->iham != kg0 || s->kgroup != kg1 ||
 	  lev1->pb != kc0 || s->kcfg != kc1) {
 	k = TRMultipoleUTA0(&si, rx, m, lev1->iham, s->kgroup,
-			    lev1->pb, s->kcfg, te, p1, p2, NULL, &k0, &k1);
+			    lev1->pb, s->kcfg, te, p1, p2, ks, &k0, &k1);
 	kg0 = lev1->iham;
 	kg1 = s->kgroup;
 	kc0 = lev1->pb;
 	kc1 = s->kcfg;
+	if (m0 != 0) {
+	  si = OscillatorStrength(m0, te, si, &a);
+	}
       }
       if (k == 0) continue;
       wb = (j+1.0)*(lev1->ilev+1.0);
@@ -583,8 +633,10 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       xe2 = xe2 - xe*xe;
       if (xe2 < 0) xe2 = 0.0;
     }
-    rx->energy = xe;
-    rx->sdev = sqrt(xs + xe2);
+    a = 0.5*te;
+    if (xe < -a) xe = -a;
+    rx->energy = te + xe;
+    rx->sdev = sqrt(xs/2 + xe2);
     rx->sci = xc;
   } else if (lev1->n_basis > 0) {
     sym = GetSymmetry(lev1->pj);
@@ -604,13 +656,21 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
 	iuu = upper - _uumin1;
 	u = iuu*_nuf0 + iuf;      
 	rr = &_fu_utr[u];
+	es = rr->shift;
       } else {
 	iuf = cfg->iulev - _ufmin1;
 	iuu = upper - _uumin0;
 	u = iuu*_nuf1 + iuf;
 	rr = &_uf_utr[u];
+	es = rr->shift;
       }      
       si = rr->strength;
+      if (rr->mean <= 0.0) continue;
+      if (m0 != 0) {
+	si = OscillatorStrength(m0, te, si, &a);
+      } else {
+	si *= te/rr->mean;
+      }
       wb = (j+1.0)/fabs(cfg->sweight);
       wb *= lev1->mixing[t]*lev1->mixing[t];
       if (wb > wm) {
@@ -619,11 +679,10 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
 	*pk0 = rr->k0;
 	*pk1 = rr->k1;
       }
-      if (m0) si *= si;
       wb *= si;
-      *strength += wb;      
-      xe += wb*rr->energy;
-      xe2 += wb*rr->energy*rr->energy;
+      *strength += wb;
+      xe += wb*es;
+      xe2 += wb*es*es;
       xs += wb*rr->sdev*rr->sdev;
       xc += wb*rr->sci;
     }
@@ -636,8 +695,10 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       xe2 = xe2 - xe*xe;
       if (xe2 < 0) xe2 = 0.0;
     }      
-    rx->energy = xe;
-    rx->sdev = sqrt(xs + xe2);
+    a = 0.5*te;
+    if (xe < -a) xe = -a;
+    rx->energy = te + xe;
+    rx->sdev = sqrt(xs/2 + xe2);
     rx->sci = xc;
   } else if (lev2->n_basis > 0) {
     sym = GetSymmetry(lev2->pj);
@@ -657,13 +718,21 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
 	iuu = lower - _uumin0;
 	u = iuu*_nuf1 + iuf;
 	rr = &_uf_utr[u];
+	es = rr->shift;
       } else {
 	iuf = cfg->iulev - _ufmin0;
 	iuu = lower - _uumin1;
 	u = iuu*_nuf0 + iuf;      
 	rr = &_fu_utr[u];
+	es = rr->shift;
       }
       si = rr->strength;
+      if (rr->mean <= 0.0) continue;
+      if (m0 != 0) {
+	si = OscillatorStrength(m0, te, si, &a);
+      } else {
+	si *= te/rr->mean;
+      }
       wb = (j+1.0)/fabs(cfg->sweight);
       wb *= lev2->mixing[t]*lev2->mixing[t];
       if (wb > wm) {
@@ -672,11 +741,10 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
 	*pk0 = rr->k0;
 	*pk1 = rr->k1;
       }
-      if (m0) si *= si;
       wb *= si;
       *strength += wb;      
-      xe += wb*rr->energy;
-      xe2 += wb*rr->energy*rr->energy;
+      xe += wb*es;
+      xe2 += wb*es*es;
       xs += wb*rr->sdev*rr->sdev;
       xc += wb*rr->sci;
     }
@@ -689,11 +757,15 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       xe2 = xe2 - xe*xe;
       if (xe2 < 0) xe2 = 0.0;
     }
-    rx->energy = xe;
-    rx->sdev = sqrt(xs + xe2);
+    a = 0.5*te;
+    if (xe < -a) xe = -a;
+    rx->energy = te + xe;
+    rx->sdev = sqrt(xs/2 + xe2);
     rx->sci = xc;
   }
-  if (m0 != 0) *strength = sqrt(*strength);
+  if (m0 != 0) {
+    *strength = GF2RME(m0, te, *strength);
+  }
   return mk;
 }
 
@@ -837,6 +909,7 @@ int TRMultipole(double *strength, double *energy,
   int nz, i, nmk;
   ANGULAR_ZMIX *ang;
 
+  *strength = 0.0;
   *pk0 = -1;
   *pk1 = -1;
   lev1 = GetLevel(lower);
@@ -1176,7 +1249,7 @@ int SaveTransitionEB0(int nlow, int *low, int nup, int *up,
   
 int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 		    int auta, double emin, double emax, char *fn, int m) {
-  int i, j, k, jup, ilo, ilo0, iup, iup0;
+  int i, j, k, ilo, ilo0, iup, iup0;
   TFILE *f;
   LEVEL *lev1, *lev2;
   TR_RECORD r;
@@ -1185,10 +1258,9 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
   F_HEADER fhdr;
   SYMMETRY *sym;
   STATE *st;
-  double *s, *et, *a, trd, gf;
   int iuta, ic0, ic1, nic0, nic1, *nc0, *nc1, j0, j1, ntr;
   int imin, imax, jmin, jmax, nrs0, nrs1, ir, ir0, nele, k0, k1, nut;
-  double e0, ep, em, wp, wm, w0, de, cp, cm, eg;
+  double gf, e0, ep, em, wp, wm, w0, de, cp, cm, eg, s, et;
   CONFIG *c0, *c1;
   TR_DATUM *rd;
   int mj = 0xFF000000, mn = 0xFFFFFF;
@@ -1201,6 +1273,7 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 #endif
 
   iuta = IsUTA();
+  nele = GetNumElectrons(low[0]);
   nut = GetNumULevels()+1;
     
   emin *= FINE_STRUCTURE_CONST;
@@ -1301,7 +1374,7 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
       nic1 = nic0;
     }
     ResetWidMPI();
-#pragma omp parallel default(shared) private(imin, imax, jmin, jmax, lev1, lev2, c0, c1, ir, ntr, rd, ep, em, e0, wp, wm, w0, i, j, ic0, ic1, k, ir0, gf, j0, j1, nrs0, nrs1, de, cm, cp, ilo, iup, ilo0, iup0)
+#pragma omp parallel default(shared) private(imin, imax, jmin, jmax, lev1, lev2, c0, c1, ir, ntr, rd, et, ep, em, e0, wp, wm, w0, i, j, ic0, ic1, k, ir0, gf, j0, j1, nrs0, nrs1, de, cm, cp, ilo, iup, ilo0, iup0)
     {
     imin = 0;
     int myrank = MPIRank(NULL);
@@ -1350,7 +1423,15 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 	  for (j = jmin; j < jmax; j++) {
 	    iup0 = up[pup[j]];
 	    ilo = ilo0;
-	    iup = iup0;
+	    iup = iup0;	    
+	    lev2 = GetLevel(iup);
+	    et = lev2->energy - lev1->energy;
+	    if ((plow[i] < nlow-nc || pup[j] < nup-nc) && et < 0) {
+	      k = ilo;
+	      ilo = iup;
+	      iup = k;
+	      et = -et;
+	    }
 	    if (IsPreloadedTR(ilo, iup, m)) {
 	      rd[ir].r.lower = -nut;
 	      rd[ir].r.upper = -nut;
@@ -1363,15 +1444,6 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 		rd[ir].r.upper = -nut;
 		ir++;
 		continue;
-	      }
-	    }
-	    lev2 = GetLevel(iup);
-	    e0 = lev2->energy - lev1->energy;
-	    if (ilo < nlow-nc || iup < nup-nc) {
-	      if (e0 < 0) {
-		k = ilo;
-		ilo = iup;
-		iup = k;
 	      }
 	    }
 	    k = TRMultipoleUTA(&gf, &(rd[ir].rx), m, ilo, iup, ilo0,
@@ -1388,7 +1460,9 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 	    rd[ir].r.strength = gf;
 	    if (rd[ir].rx.energy < 0) rd[ir].rx.energy = 0.0;
 	    if (k == -1 && lev1->n_basis == 0 && lev2->n_basis == 0) {
-	      gf = OscillatorStrength(m, rd[ir].rx.energy, gf, NULL);
+	      if (m != 0) {
+		gf = OscillatorStrength(m, rd[ir].rx.energy, gf, NULL);
+	      }
 	      j0 = rd[ir].ks[0]&mj;
 	      j1 = rd[ir].ks[1]&mj;
 	      if (j0==0 && j1==0) {
@@ -1497,14 +1571,21 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 	      ilo0 = rd[ir].r.lower;
 	      iup0 = rd[ir].r.upper;
 	    }
+	    lev1 = GetLevel(rd[ir].r.lower);
+	    lev2 = GetLevel(rd[ir].r.upper);
+	    et = lev2->energy - lev1->energy;
+	    e0 = 0.5*et;
 	    if (ilo0 < 0 && iup0 >= 0) {
 	      iuf = -(ilo0+1);
 	      iuu = iup0;
 	      iuf -= _ufmin0;
 	      iuu -= _uumin1;
 	      u = iuu*_nuf0 + iuf;
+	      de = rd[ir].rx.energy - et;
+	      if (de < -e0) de = -e0;
 	      _fu_utr[u].strength = rd[ir].r.strength;
-	      _fu_utr[u].energy = rd[ir].rx.energy;
+	      _fu_utr[u].mean = et;
+	      _fu_utr[u].shift = de;
 	      _fu_utr[u].sdev = rd[ir].rx.sdev;
 	      _fu_utr[u].sci = rd[ir].rx.sci;
 	      _fu_utr[u].k0 = rd[ir].k0;
@@ -1515,8 +1596,11 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 	      iuf -= _ufmin1;
 	      iuu -= _uumin0;
 	      u = iuu*_nuf1 + iuf;
+	      de = rd[ir].rx.energy - et;
+	      if (de < -e0) de = -e0;
 	      _uf_utr[u].strength = rd[ir].r.strength;
-	      _uf_utr[u].energy = rd[ir].rx.energy;
+	      _uf_utr[u].mean = et;
+	      _uf_utr[u].shift = de;
 	      _uf_utr[u].sdev = rd[ir].rx.sdev;
 	      _uf_utr[u].sci = rd[ir].rx.sci;
 	      _uf_utr[u].k0 = rd[ir].k0;
@@ -1527,8 +1611,11 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 	      iuf -= _ufmin0;
 	      iuu -= _ufmin1;
 	      u = iuu*_nuf0 + iuf;
+	      de = rd[ir].rx.energy - et;
+	      if (de < -e0) de = -e0;	      
 	      _ff_utr[u].strength = rd[ir].r.strength;
-	      _ff_utr[u].energy = rd[ir].rx.energy;
+	      _ff_utr[u].mean = et;
+	      _ff_utr[u].shift = de;
 	      _ff_utr[u].sdev = rd[ir].rx.sdev;
 	      _ff_utr[u].sci = rd[ir].rx.sci;
 	      _ff_utr[u].k0 = rd[ir].k0;
@@ -1540,7 +1627,6 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 		rd[ir].k0 >= 0 &&
 		rd[ir].k1 >= 0) {
 	      if (_sfu_ke < nele) _sfu_ke = nele;
-	      lev2 = GetLevel(rd[ir].r.upper);
 	      c1 = GetConfigFromGroup(lev2->iham, lev2->pb);	      
 	      ORBITAL *orb = GetOrbital(rd[ir].k1);
 	      int kl1, kl0;
@@ -1575,28 +1661,34 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
     if (up != low) free(nc1);
   } else {
     ResetWidMPI();
-#pragma omp parallel default(shared) private(a, s, et, j, jup, trd, i, k, gf, r, k0, k1)
+#pragma omp parallel default(shared) private(j, i, k, gf, r, k0, k1, ilo, iup, ilo0, iup0, lev1, lev2)
     {
       int myrank = MPIRank(NULL);
       int ipr = 0;
-      a = malloc(sizeof(double)*nlow);
-      s = malloc(sizeof(double)*nlow);
-      et = malloc(sizeof(double)*nlow);
       for (j = 0; j < nup; j++) {
-	int skip = SkipMPI();
-	if (skip) continue;
-	jup = LevelTotalJ(up[j]);
-	trd = 0.0;
+	iup0 = up[j];
+	lev2 = GetLevel(iup0);
 	for (i = 0; i < nlow; i++) {
-	  a[i] = 0.0;
-	  et[i] = 0.0;
-	  s[i] = 0.0;
-	  if (IsPreloadedTR(low[i], up[j], m)) continue;
-	  k = TRMultipole(s+i, et+i, m, low[i], up[j], &k0, &k1);
-	  if (k != 0) continue;
-	  gf = OscillatorStrength(m, et[i], s[i], &(a[i]));
-	  a[i] /= jup+1.0;
-	  trd += a[i];
+	  int skip = SkipMPI();
+	  if (skip) continue;
+	  ilo0 = low[i];
+	  lev1 = GetLevel(ilo0);
+	  ilo = ilo0;
+	  iup = iup0;	  
+	  if ((i < nlow-nc || j < nup-nc) &&
+	      (lev2->energy < lev1->energy)) {
+	    k = ilo;
+	    ilo = iup;
+	    iup = k;
+	  }
+	  if (IsPreloadedTR(ilo, iup, m)) continue;
+	  et = -1.0;
+	  k = TRMultipole(&s, &et, m, ilo, iup, &k0, &k1);
+	  if (k != 0) continue;	  
+	  r.lower = ilo;
+	  r.upper = iup;
+	  r.strength = s;
+	  WriteTRRecord(f, &r, NULL, iuta);
 	  if (ntrans) {
 	    ntrans[myrank]++;
 	    if (_progress_report > 0) {
@@ -1610,19 +1702,7 @@ int SaveTransition0(int nlow, int *low, int nup, int *up, int nc,
 	    }
 	  }
 	}
-	if (trd < 1E-30) continue;
-	r.upper = up[j];
-	for (i = 0; i < nlow; i++) {
-	  if (!s[i]) continue;
-	  if (!_tr_all && a[i] < (transition_option.eps * trd)) continue;
-	  r.lower = low[i];
-	  r.strength = s[i];
-	  WriteTRRecord(f, &r, NULL, iuta);
-	}
       }      
-      free(a);
-      free(s);
-      free(et);
     }
   }
   if (fn) {
@@ -1836,7 +1916,8 @@ int SaveTransition1(int nlow, int *low, int nup, int *up,
       _ff_utr = malloc(sizeof(TR_UTA)*_nuf0*_nuf1);
       for (i = 0; i < _nuf0*_nuf1; i++) {
 	_ff_utr[i].strength = 0;
-	_ff_utr[i].energy = 0;
+	_ff_utr[i].mean = 0;
+	_ff_utr[i].shift = 0;
 	_ff_utr[i].sdev = 0;
 	_ff_utr[i].sci = 0;
       }
@@ -1845,7 +1926,8 @@ int SaveTransition1(int nlow, int *low, int nup, int *up,
       _fu_utr = malloc(sizeof(TR_UTA)*_nuf0*_nuu1);
       for (i = 0; i < _nuf0*_nuu1; i++) {
 	_fu_utr[i].strength = 0;
-	_fu_utr[i].energy = 0;
+	_fu_utr[i].mean = 0;
+	_fu_utr[i].shift = 0;
 	_fu_utr[i].sdev = 0;
 	_fu_utr[i].sci = 0;
       }
@@ -1855,7 +1937,8 @@ int SaveTransition1(int nlow, int *low, int nup, int *up,
       _uf_utr = malloc(sizeof(TR_UTA)*_nuu0*_nuf1);
       for (i = 0; i < _nuu0*_nuf1; i++) {
 	_uf_utr[i].strength = 0;
-	_uf_utr[i].energy = 0;
+	_uf_utr[i].mean = 0;
+	_uf_utr[i].shift = 0;
 	_uf_utr[i].sdev = 0;
 	_uf_utr[i].sci = 0;
       }

@@ -4686,8 +4686,10 @@ static int PJoinDBase(int argc, char *argv[], int argt[],
 
 static int PCombineDBase(int argc, char *argv[], int argt[], 
 			 ARRAY *variables) {
+
   if (argc < 6 || argc > 7) return -1;
   if (argt[0] != STRING) return -1;
+  if (argc == 7 && argt[1] != STRING) return -1;
   
   int k0, k1, kic, n, ic;
   
@@ -4702,7 +4704,7 @@ static int PCombineDBase(int argc, char *argv[], int argt[],
   } else {
     CombineDBase(argv[0], NULL, k0, k1, kic, n, ic);
   }
-  
+
   return 0;
 }
 
