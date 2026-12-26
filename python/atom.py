@@ -19,6 +19,7 @@
 from pfac.fac import *
 from pfac import rfac, const
 import numpy as np
+from numpy import *
 from multiprocessing import Pool,cpu_count
 from types import *
 import time, os, copy
@@ -374,6 +375,18 @@ def a1e(r, na, nm, km=7, nk=()):
             ic[n-1,k] = ic[n-1,k]-1
     return c
 
+def a1a(a, n0, n1):
+    r = rfac.nlqs(a)
+    n0 = max([n0,r[-1][0]])
+    c = []
+    for n in range(n0,n1+1):
+        if (r[-1][0] == n):
+            if (r[-1][2] < 2*n*n):
+                c.append(rfac.cfgnr(r[:-1] + [(n,-1,r[-1][2]+1)]))
+        else:
+            c.append(rfac.cfgnr(r+[(n,-1,1)]))
+    return list(unique(c))
+
 def rank_cfg(r, r0, nv, kv):
     d = r-r0
     wm = np.where(d < 0)
@@ -402,7 +415,7 @@ def rank_cfg(r, r0, nv, kv):
 
     return abs(rd)
 
-def cs(z, k, nd=0, nm=0, na=0, ni=0, kmi=1, km=7):
+def cs0(z, k, nd=0, nm=0, na=0, ni=0, kmi=1, km=7):
     if k == 0:
         if km < 0:
             return {'nm':1, 'nd':0, 'na':1, 'ni':0, 'km':0,'kmi':1,'z':z,'k':k}
@@ -431,14 +444,22 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, kmi=1, km=7):
         elif k <= 55:
             nd = nv+1
         else:
-            nd = nv            
+            nd = nv
+
     if nm < nv:
         nm = nv
+    if na < nv:
+        na = nv
     if ni == 0:
         ni = nv
     if ni > nv:
         ni = nv
-    
+
+    if nm > na:
+        nm = na
+    if nd > na:
+        nd = na
+        
     if km < 0:
         r = {}
         r['nm'] = nm
@@ -457,6 +478,7 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, kmi=1, km=7):
     ic0 = c2i(c,nmax)
     
     c0 = r1e(r, nmin=1+nv-ni)
+    
     c1 = []
     for a in c0:
         for b in a1e(a, nm, nm, km=km):
@@ -477,6 +499,7 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, kmi=1, km=7):
                         bs.append(b1)
         c1 = c1 + bs
     c1 = list(np.unique(c1))
+
     c2 = []
     for a in c1:
         for b in r1e(a, nv):
@@ -493,8 +516,8 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, kmi=1, km=7):
             if b in c1:
                 continue
             c3.append(b)
-
     c3 = list(np.unique(c3))
+
     c2 = []
     c4 = []
     if na > nm:
@@ -588,6 +611,224 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, kmi=1, km=7):
         
     return r1
 
+def cs(z, k, nd=0, nm=0, na=0, ni=0, km=7):
+    if k == 0:
+        if km < 0:
+            return {'nm':1, 'nd':0, 'na':1, 'ni':0, 'km':0,'z':z,'k':k}
+        else:
+            return {'g0':[('1s0',1,1,1,1,1,1,1,1),('1a0',1,1,1,1,1,1,1,1)]}
+    
+    c = grdcfg0(z, k)
+    r = rfac.nlqs(c)
+    nv = r[-1][0]
+    if na == 0:
+        na = 10
+    if nm == 0:
+        if k <= 3:
+            nm = 10
+        elif k <= 11:
+            nm = 7
+        elif k <= 29:
+            nm = 6
+        else:
+            nm = nv+1
+    if nd == 0:
+        if k <= 11:
+            nd = 7
+        elif k <= 29:
+            nd = 6
+        else:
+            nd = nv+1
+
+    if nm < nv:
+        nm = nv
+    if na < nv:
+        na = nv
+    if ni == 0:
+        ni = nv
+    if ni > nv:
+        ni = nv
+    if nm > na:
+        nm = na
+    if nd > na:
+        nd = na
+        
+    if km < 0:
+        r = {}
+        r['nm'] = nm
+        r['nd'] = nd
+        r['na'] = na
+        r['km'] = km
+        r['ni'] = ni
+        r['z'] = z
+        r['k'] = k
+        return r
+    
+    kv = r[-1][1]
+    
+    nmax = na
+    ic0 = c2i(c,nmax)
+    
+    ci1 = r1e(r, nmin=1+nv-ni)
+    c0 = []
+    for a in ci1:
+        for b in a1e(a, nv, nv, km=km):
+            c0.append(b)
+
+    cib = []
+    ci2 = []
+    ci3 = []
+    for a in c0:
+        b = rfac.nlqs(a)
+        for c in r1e(b, nmin=1+nv-ni):
+            cib.append(c)
+    if k > 1:
+        for a in cib:
+            for b in r1e(a, nmin=1+nv-ni):
+                ci2.append(b)
+    if k > 2:
+        for a in ci2:
+            for b in r1e(a, nmin=1+nv-ni):
+                ci3.append(b)
+                
+    c1 = []
+    c2 = []
+    for a in ci1:
+        for b in a1e(a, nm, nm, km=km):
+            c1.append(b)
+        if na > nm:
+            for b in a1a(a, nm+1, na):
+                c2.append(b)
+    c1 = list(unique(c1))
+    c2 = list(unique(c2))
+
+    ndm = min([nd,nm])
+    c5 = []
+    c6 = []
+    if len(ci2) > 0:
+        c3 = []
+        c4 = []
+        for a in ci2:
+            for b in a1e(a, ndm, ndm, km=km):
+                c3.append(b)
+            if nd > ndm:
+                for b in a1a(a, ndm+1, nd):
+                    c4.append(b)
+        c3 = list(unique(c3))
+        c4 = list(unique(c4))
+        
+        for a in c3:
+            for b in a1e(a, nm, nm, km=km):
+                c5.append(b)
+            if na > nm:
+                for b in a1a(a, nm+1, na):
+                    c5.append(b)
+        c5 = list(unique(c5))
+        for a in c4:
+            for b in a1a(a, ndm+1, na):
+                c6.append(b)
+        c6 = list(unique(c6))
+    c7 = []
+    c8 = []
+    c9 = []
+    if len(ci3) > 0:
+        c3 = []
+        c4 = []
+        for a in ci3:
+            for b in a1e(a, nv, nv, km=km):
+                c3.append(b)
+            if nd > nv:
+                for b in a1a(a, nv+1, nd):
+                    c4.append(b)
+        c3 = list(unique(c3))
+        c4 = list(unique(c4))
+        c3d = []
+        c3e = []
+        for a in c3:
+            for b in a1e(a, nm, nm, km=km):
+                c3d.append(b)
+            if na > nm:
+                for b in a1a(a, nm+1, na):
+                    c3e.append(b)
+        c3d = list(unique(c3d))
+        for a in c3d:
+            for b in a1e(a, nm, nm, km=km):
+                c7.append(b)
+            if na > nm:
+                for b in a1a(a, nm+1, na):
+                    c7.append(b)
+        c7 = list(unique(c7))
+        for a in c3e:
+            for b in a1a(a, nm+1, na):
+                c8.append(b)
+        c8 = list(unique(c8))
+        for a in c4:
+            c4d = []
+            for b in a1a(a, nv+1, na):
+                c4d.append(b)
+            c4d = list(unique(c4d))
+            for c in c4d:
+                for b in a1a(c, nv+1, na):
+                    c9.append(b)
+        c9 = list(unique(c9))
+    cr = unique(c1+c2+c5+c6+c7+c8+c9)
+    icr = [c2i(x,nmax) for x in cr]
+    ic = [rank_cfg(x,ic0,nv,kv) for x in icr]
+    s = np.argsort(ic)
+    cr = cr[s]
+    ns = [rfac.nlqs(x) for x in cr]
+    nr = [rfac.nqs(x) for x in ns]
+    r = {}
+    for i in range(len(cr)):
+        nas = 1
+        naw = 1
+        nac = 1
+        naq = 0
+        for x in ns[i]:
+            naq += x[-1]
+            if x[1] >= 0:
+                nas *= rfac.nsts(2*x[1],0,x[2])
+                nac *= rfac.nstc(2*x[1],x[2])
+                if x[1] <= 1 and x[0] <= 2:
+                    naw *= rfac.nstc(2*x[1],x[2])
+        if naq != k:
+            print('#electrons dose not match: %d %d %s'%(k,naq,cr[i]))
+            continue
+        gn = nr[i]
+        try:            
+            x = r[gn][-1]        
+            r[gn].append((cr[i],nas,nas+x[2],nac,x[4]+nac,1,1+x[6],naw,naw+x[8]))
+        except KeyError:
+            r[gn] = [(cr[i],nas,nas,nac,nac,1,1,naw,naw)]
+        except Exception as e:
+            print(e)
+    
+    r1 = {}
+    ig = 0
+    tas = 0
+    taw = 0
+    tac = 0
+    tag = 0
+    for key,v in r.items():
+        gn = 'g%d'%ig
+        ig += 1
+        tas += v[-1][2]
+        tac += v[-1][4]
+        tag += v[-1][6]
+        taw += v[-1][8]
+        v.append((key,0,tas,0,tac,0,tag,0,taw))
+        r1[gn] = v
+        
+    return r1
+
+def pcs(r, fn):
+    with open(fn, 'w') as f:
+        for k in r.keys():
+            v = r[k]
+            for i in range(len(v)-1):
+                s = '%6s, %24s, %48s, %5d, %5d, %5d, %5d, %5d, %5d, %5d, %5d'%((k, v[-1][0])+v[i])
+                f.write(s+'\n')
+                                
 # reinitialize FAC
 def reinit(m = 0):
     Reinit(m)

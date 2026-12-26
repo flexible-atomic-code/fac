@@ -3402,7 +3402,7 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
   double c, e0, e1;
   RANDIDX *rid0, *rid1;
   double tstart = WallTime();
-
+  
   iuta = IsUTA();
   
   if (tegrid[0] < 0) {
@@ -3463,6 +3463,7 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
   if (_progress_report != 0) {
     ntrans = InitTransReport(&nproc);
   }
+  qkmo = qk_mode;
   e0 = emin*0.999;
   for (isub = 1; isub < subte.dim; isub++) {
     e1 = *((double *) ArrayGet(&subte, isub));
@@ -3487,12 +3488,14 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
       }
       if (k == 0) {
 	e0 = e1;
+	qk_mode = qkmo;
 	continue;
       }
     }
     if (fn) {
       if (SkipBlock(fhdr.type)) {
 	e0 = e1;
+	qk_mode = qkmo;
 	continue;
       }
     }
@@ -3532,7 +3535,6 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
     if (!e_set) egrid[0] = -1.0;
     e = 0.5*(emin + emax);
     PrepRREGrids(e, emax0);
-    qkmo = qk_mode;
     if (qk_mode == QK_FIT && n_egrid <= NPARAMS) {
       qk_mode = QK_EXACT;
     }
@@ -3651,6 +3653,7 @@ int SaveRecRR0(int nlow, int *low, int nup, int *up,
 
     if (fn) {
       DeinitFile(f, &fhdr);
+      fflush(stdout);
     }
     ReinitRadial(2);
     FreeRecQk();

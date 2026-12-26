@@ -5542,13 +5542,13 @@ static PyObject *PTRBranch(PyObject *self, PyObject *args) {
 static PyObject *PAIBranch(PyObject *self, PyObject *args) { 
   int i, j, nt;
   char *fn;
-  double te, pa, ta;
+  double te, pa, pr, ta;
 
   if (!PyArg_ParseTuple(args, "sii", &fn, &i, &j)) return NULL;
-  nt = AIBranch(fn, i, j, &te, &pa, &ta);
+  nt = AIBranch(fn, i, j, &te, &pa, &pr, &ta);
   if ( nt < 0) return NULL;
 
-  return Py_BuildValue("(dddi)", te, pa, ta, nt);
+  return Py_BuildValue("(ddddi)", te, pa, pr, ta, nt);
 }
 
 static PyObject *PRadialOverlaps(PyObject *self, PyObject *args) {

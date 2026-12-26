@@ -567,6 +567,7 @@ typedef struct _LEVGRP_ {
  */
 int SkipBlock(int t);
 int NBlocksInFile(int t);
+int NRecordsInBlock(int t);
 void         *ReallocNew(void *p, int s);
 int CompIdxRecord(const void *r1, const void *r2);
 int ReadFHeader(TFILE *f, F_HEADER *fh, int *swp);
@@ -758,7 +759,8 @@ int IsRecordUTA(EN_RECORD *r);
 int AppendTable(char *fn);
 int JoinTable(char *fn1, char *fn2, char *fn);
 int TRBranch(char *fn, int i, int j, double *te, double *pa, double *ta);
-int AIBranch(char *fn, int i, int j, double *te, double *pa, double *ta);
+int AIBranch(char *fn, int i, int j,
+	     double *te, double *pa, double *pr, double *ta);
 int LevelInfor(char *fn, int ilev, EN_RECORD *r0);
 int FindLevelByName(char *fn, int nele, char *nc, char *cnr, char *cr);
 int AdjustEnergy(int nlevs, int *ilevs, double *e, 

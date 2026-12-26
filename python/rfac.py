@@ -19,9 +19,14 @@
 # the read_*** functions were written by Keisuke Fujii of Kyoto Univ.
 
 import numpy as np
-import pylab
+from numpy import *
+try:
+    import pylab
+    from pylab import *
+except:
+    pass
+
 from collections import OrderedDict
-from distutils.version import LooseVersion
 import struct
 from sys import version_info
 from pfac import fac
@@ -1029,44 +1034,62 @@ def read_ri(df):
                 r['za'] = int(x[6])
                 r['k0'] = int(x[7])
                 r['k1'] = int(x[8])
-            elif x[0] == '0':
-                r['ni'] = np.array([float(a) for a in x[1:]])
-            else:
+            elif x[0] == 'nele':
+                r['ks'] = np.array([int(a) for a in x[1:]])
+            elif x[0] == 'ni':
                 n = int(x[1])
                 if n == 0:
-                    r['t'+x[0]] = np.array([float(a) for a in x[2:]])
-                    r['n'+x[0]] = []
-                    r['nx'] = []
+                    r['tni'] = np.array([float(a) for a in x[2:]])
+                    r['nx'] = [0]
+                    r['nni'] = [r['tni']]
                 else:
                     r['nx'].append(int(x[1]))
-                    r['n'+x[0]].append(array([float(a) for a in x[2:]]))
+                    r['nni'].append(np.array([float(a) for a in x[2:]]))
+            else:
+                n0 = int(x[1])
+                n1 = int(x[2])
+                if n0 == 0 and n1 == 0:
+                    r['t'+x[0]] = np.array([0.0]+[float(a) for a in x[3:]])
+                    r['n'+x[0]] = [r['t'+x[0]]]
+                else:
+                    r['n'+x[0]].append(np.array([0.0]+[float(a) for a in x[3:]]))
+                    
     for k in r.keys():
         v = r[k]
         if type(v)==type([]):
-            r[k] = np.aray(v)
-    r['ks'] = np.arange(r['k0'], r['k1']+1)
+            r[k] = np.array(v)
     nn = len(r['nx'])
     nk = len(r['ks'])
+    for k in r.keys():
+        v = r[k]
+        if type(v) == np.ndarray:
+            s = v.shape
+            if len(s) == 2 and s[0] == nn*nn:
+                r[k] = v.reshape((nn,nn,nk))
     nni = np.zeros((nn,nk))
     nni[:,-1] = 1.0
     nzb = np.zeros(nn)
-    for i in range(nk-2,1,-1):
-        ri = np.cumsum(r['nrion'][:,i])
-        rr = np.cumsum(r['nrrec'][:,i])
+    for i in range(nk-1,1,-1):
+        ri = np.cumsum(r['nrion'][0,1:,i])
+        rr = np.cumsum(r['nrrec'][0,1:,i])
         w = np.where(rr > 0)[0]
-        nni[w,i] = nni[w,i+1]*ri[w]/rr[w]
-    for i in range(nn):
+        if len(w) > 0:
+            w1 = w+1
+            i1 = i-1
+            nni[w1,i1] = nni[w1,i]*ri[w]/rr[w]
+    for i in range(1,nn):
         nni[i] = nni[i]/np.sum(nni[i])
         nzb[i] = np.sum(nni[i]*(r['za']-r['ks']))
-    r['nni'] = nni
+    r['nnp'] = nni
     r['nzb'] = nzb
-    nzk = (nzb[-1]-nzb[-3])/(r['nx'][-1]-r['nx'][-3])
-    ipd = jsp(r['ne']/1e24, r['te'], r['zb'], r['zb'])
-    nmx = (int)(sqrt(r['zb']**2*const.Ryd_eV/ipd))
-    xzb = nzb[-1] + (nmx-r['nx'][-1])*nzk
-    r['nmx'] = nmx
-    r['nzk'] = nzk
-    r['xzb'] = xzb
+    if nn > 4:
+        nzk = (nzb[-1]-nzb[-3])/(r['nx'][-1]-r['nx'][-3])
+        ipd = jsp(r['ne']/1e24, r['te'], r['zb'], r['zb'])
+        nmx = (int)(sqrt(r['zb']**2*const.Ryd_eV/ipd))
+        xzb = nzb[-1] + (nmx-r['nx'][-1])*nzk
+        r['nmx'] = nmx
+        r['nzk'] = nzk
+        r['xzb'] = xzb
     
     return r
 

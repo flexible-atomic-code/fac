@@ -625,6 +625,7 @@ size_t BFileWrite(void *ptr, size_t size, size_t nmemb, BFILE *bf) {
 #if USE_MPI == 2
     if (bf->nr > 1) SetLock(&bf->lock);
 #endif
+    fflush(bf->f);
     if (bf->w[mr] > 0) {
       n = fwrite(buf, 1, bf->w[mr], bf->f);
       bf->w[mr] = 0;
@@ -634,7 +635,8 @@ size_t BFileWrite(void *ptr, size_t size, size_t nmemb, BFILE *bf) {
     if (bf->nr > 1) ReleaseLock(&bf->lock);
 #endif
   } else {
-    memcpy(buf+bf->w[mr], ptr, m);
+    int w0 = bf->w[mr];
+    memcpy(buf+w0, ptr, m);
     bf->w[mr] += m;
     n = nmemb;
   }
@@ -661,8 +663,9 @@ int BFileCheckBuf(BFILE *bf, int m) {
     if (bf->nr > 1) SetLock(&bf->lock);
 #endif
     if (bf->w[mr] > 0) {
+      fflush(bf->f);
       n = fwrite(buf, 1, bf->w[mr], bf->f);
-      bf->w[mr] = 0;
+      bf->w[mr] = 0;      
     }
 #if USE_MPI == 2
     if (bf->nr > 1) ReleaseLock(&bf->lock);

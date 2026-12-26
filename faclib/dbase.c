@@ -108,6 +108,7 @@ static double _ste = -1.0;
 static char _groupmod_file[1024] = "";
 static int _restart = 0;
 static int _print_empty = 0;
+static int _print_header = 0;
 
 #define _WSF0(sv, f) do{				\
     n = FWRITE(&(sv), sizeof(sv), 1, f);		\
@@ -145,6 +146,50 @@ int SkipBlock(int t) {
 
 int NBlocksInFile(int t) {
   return fheader[t-1].nblocks;
+}
+
+int NRecordsInBlock(int t) {
+  switch(t) {
+  case DB_EN:
+    return en_header.nlevels;
+  case DB_TR:
+    return tr_header.ntransitions;
+  case DB_CE:
+    return ce_header.ntransitions;
+  case DB_RR:
+    return rr_header.ntransitions;
+  case DB_AI:
+    return ai_header.ntransitions;
+  case DB_CI:
+    return ci_header.ntransitions;
+  case DB_SP:
+    return sp_header.ntransitions;
+  case DB_RT:
+    return rt_header.ntransitions;
+  case DB_DR:
+    return dr_header.ntransitions;
+  case DB_AIM:
+    return aim_header.ntransitions;
+  case DB_CIM:
+    return cim_header.ntransitions;
+  case DB_ENF:
+    return enf_header.nlevels;
+  case DB_TRF:
+    return trf_header.ntransitions;
+  case DB_CEF:
+    return cef_header.ntransitions;
+  case DB_CEMF:
+    return cemf_header.ntransitions;
+  case DB_RO:
+    return ro_header.ntransitions;
+  case DB_CX:
+    return cx_header.ntransitions;
+  case DB_RC:
+    return rc_header.ntransitions;
+  default:
+    break;
+  }
+  return 0;
 }
 
 void *ReallocNew(void *p, int s) {
@@ -4269,7 +4314,7 @@ TFILE *OpenFileWTN(char *fn, F_HEADER *fhdr, int nth) {
 
   ihdr = fhdr->type - 1;
   rst = 0;
-  
+
   f = FOPEN(fn, "r+b");
   if (f == NULL) {
     if (fheader[ihdr].nblocks > 0) {
@@ -4450,7 +4495,7 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     rr_header.position = p;
     rr_header.length = 0;
     rr_header.ntransitions = 0;
-    n = WriteRRHeader(f, &rr_header);
+    n = WriteRRHeader(f, &rr_header);    
     fheader[ihdr].nblocks++;
     break;
   case DB_AI:
@@ -4576,6 +4621,8 @@ int InitFile(TFILE *f, F_HEADER *fhdr, void *rhdr) {
     break;
   }
 
+  FFLUSH(f);
+  
   return 0;
 }
 
@@ -4733,6 +4780,8 @@ int PrintTable(char *ifn, char *ofn, int v0) {
   } else {
     vs = 1;
   }
+  if (_print_header) vs = 0;
+  
   if (v && (fh.type < DB_SP ||
 	    (fh.type > DB_DR && fh.type < DB_ENF)
 	    || (fh.type >= DB_RO && fh.type < DB_RC))) {
@@ -5340,9 +5389,11 @@ int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NLEV\t= %d\n", h.nlevels);
     fprintf(f2, "  ILEV  IBASE    ENERGY       P   VNL         2J\n");
+    fflush(f2);    
     for (i = 0; i < h.nlevels; i++) {
       n = ReadENRecord(f1, &r, swp);
       if (n == 0) break;
+      if (_print_header) continue;
       e = r.energy;
       if (v) {
 	e -= mem_en_table[iground].energy;
@@ -5360,6 +5411,7 @@ int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       fprintf(f2, "%6d %6d %15.8E %1d %5d %10d %-32s %-48s %-s\n",
 	      r.ilev, ibase, e, p, vnl, j, r.ncomplex, r.sname, r.name);
     }
+    fflush(f2);
     nb += 1;
   }
   
@@ -5406,9 +5458,11 @@ int PrintENFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "BFIELD\t= %15.8E\n", h.bfield);
     fprintf(f2, "FANGLE\t= %15.8E\n", h.fangle);
     fprintf(f2, "%6s %22s %6s %4s\n", "ILEV", "ENERGY", "PBASIS", "M");
+    fflush(f2);
     for (i = 0; i < h.nlevels; i++) {
       n = ReadENFRecord(f1, &r, swp);
       if (n == 0) break;
+      if (_print_header) continue;
       e = r.energy;
       if (e0 > 1e30) e0 = e;
       if (v) {
@@ -5418,6 +5472,7 @@ int PrintENFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       DecodeBasisEB(r.pbasis, &ilev, &mlev);
       fprintf(f2, "%6d %22.15E %6d %4d\n", r.ilev, e, ilev, mlev);
     }
+    fflush(f2);
     nb++;
   }
 
@@ -5651,6 +5706,7 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "MULTIP\t= %d\n", (int)h.multipole);
     fprintf(f2, "GAUGE\t= %d\n", (int)h.gauge);
     fprintf(f2, "MODE\t= %d\n", (int)h.mode);
+    fflush(f2);
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
       idx = malloc(sizeof(IDX_RECORD)*h.ntransitions);
@@ -5673,6 +5729,7 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadTRRecord(f1, &r, &rx, swp, utr);
       if (n == 0) break;
+      if (_print_header) continue;
       if (utr) {
 	if (v) {
 	  if (rx.energy <= 0 || rx.sdev <= 0) {
@@ -5713,6 +5770,7 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb += 1;
   }
 
@@ -5740,6 +5798,7 @@ int PrintTRFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "EFIELD\t= %15.8E\n", h.efield);
     fprintf(f2, "BFIELD\t= %15.8E\n", h.bfield);
     fprintf(f2, "FANGLE\t= %15.8E\n", h.fangle);
+    fflush(f2);
     nq = 2*abs(h.multipole)+1;
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -5764,6 +5823,10 @@ int PrintTRFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadTRFRecord(f1, &r, swp, &h);
       if (n == 0) break;
+      if (_print_header) {
+	free(r.strength);
+	continue;
+      }
       if (v) {
 	e = mem_enf_table[r.upper].energy - mem_enf_table[r.lower].energy;
 	ta = 0.0;
@@ -5788,6 +5851,7 @@ int PrintTRFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb += 1;
   }
 
@@ -5887,6 +5951,7 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "MSUB\t= %d\n", h.msub);
     fprintf(f2, "PWTYPE\t= %d\n", h.pw_type);
     fprintf(f2, "NTEGRID\t= %d\n", h.n_tegrid);
+    fflush(f2);
 
     for (i = 0; i < h.n_tegrid; i++) {
       if (v && h.tegrid[0] >= 0) {
@@ -5938,6 +6003,11 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadCERecord(f1, &r, swp, &h);
       if (n == 0) break;
+      if (_print_header) {
+	if (h.msub || h.qk_mode == QK_FIT) free(r.params);
+	free(r.strength);
+	continue;
+      }
       if (v) {
 	e = mem_en_table[r.upper].energy - mem_en_table[r.lower].energy;
 	fprintf(f2, "%6d %10d %6d %10d %11.4E %d\n",
@@ -5987,7 +6057,6 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	  fprintf(f2, "--------------------------------------------\n");
 	}
       }      
-      fflush(f2);
       if (h.msub || h.qk_mode == QK_FIT) free(r.params);
       free(r.strength);
     }
@@ -5998,6 +6067,7 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb += 1;
   }
 
@@ -6030,6 +6100,7 @@ int PrintCEFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
     fprintf(f2, "NTEGRID\t= %d\n", h.n_tegrid);
+    fflush(f2);
 
     for (i = 0; i < h.n_tegrid; i++) {
       if (v) {
@@ -6076,6 +6147,10 @@ int PrintCEFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadCEFRecord(f1, &r, swp, &h);
       if (n == 0) break;
+      if (_print_header) {
+	free(r.strength);
+	continue;
+      }
       if (v) {
 	e = mem_enf_table[r.upper].energy - mem_enf_table[r.lower].energy;
 	fprintf(f2, "%6d %6d %3d %6d %2d %3d %11.4E\n",
@@ -6114,6 +6189,7 @@ int PrintCEFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb += 1;
   }
 
@@ -6178,6 +6254,7 @@ int PrintCEMFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "EFIELD\t= %15.8E\n", h.efield);
     fprintf(f2, "BFIELD\t= %15.8E\n", h.bfield);
     fprintf(f2, "FANGLE\t= %15.8E\n", h.fangle);
+    fflush(f2);
 
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -6205,6 +6282,12 @@ int PrintCEMFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadCEMFRecord(f1, &r, swp, &h);
       if (n == 0) break;
+      if (_print_header) {
+	free(r.strength);
+	free(r.bethe);
+	free(r.born);
+	continue;
+      }
       k = 0;
       for (ith = 0; ith < h.n_thetagrid; ith++) {
 	for (iph = 0; iph < h.n_phigrid; iph++) {	    
@@ -6253,6 +6336,7 @@ int PrintCEMFTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb += 1;
   }
 
@@ -6276,6 +6360,7 @@ int PrintROTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NTRANS\t= %d\n", h.ntransitions);
+    fflush(f2);
 
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -6301,7 +6386,11 @@ int PrintROTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadRORecord(f1, &r, swp);
       if (n == 0) break;
-
+      if (_print_header) {
+	free(r.nk);
+	free(r.nq);
+	continue;
+      }
       if (v) {	
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
 	for (t = 0; t < r.n; t++) {
@@ -6321,6 +6410,7 @@ int PrintROTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb++;
   }
   return nb;
@@ -6361,6 +6451,7 @@ int PrintCXTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	fprintf(f2, "\t %15.8E\n", h.e0[i]);
       }
     }
+    fflush(f2);
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
       idx = malloc(sizeof(IDX_RECORD)*h.ntransitions);
@@ -6384,6 +6475,10 @@ int PrintCXTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadCXRecord(f1, &r, swp, &h);
       if (n == 0) break;
+      if (_print_header) {
+	free(r.cx);
+	continue;
+      }
       if (v) {	
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
 	fprintf(f2, "%6d %2d %6d %2d %4d %15.8E\n",
@@ -6407,6 +6502,7 @@ int PrintCXTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb++;
   }
   return nb;
@@ -6443,6 +6539,7 @@ int PrintRCTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "NDE\t= %d\n", h.nde);
     fprintf(f2, "DE0\t= %15.8E\n", h.de0);
     fprintf(f2, "DDE\t= %15.8E\n", h.dde);
+    fflush(f2);
         
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -6467,6 +6564,10 @@ int PrintRCTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadRCRecord(f1, &r, swp, &h);
       if (n == 0) break;
+      if (_print_header) {
+	free(r.rc);
+	continue;
+      }
       k = 0;
       for (ide = 0; ide < h.nde; ide++) {
 	fprintf(f2, "%d %4d %6d %6d", h.type, ide, r.lower, r.upper);
@@ -6482,6 +6583,7 @@ int PrintRCTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb++;
   }
 
@@ -6540,7 +6642,7 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	fprintf(f2, "\t %15.8E\n", h.usr_egrid[i]);
       }
     }
-    
+    fflush(f2);
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
       idx = malloc(sizeof(IDX_RECORD)*h.ntransitions);
@@ -6565,7 +6667,11 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadRRRecord(f1, &r, swp, &h);
       if (n == 0) break;
-
+      if (_print_header) {
+	if (h.qk_mode == QK_FIT) free(r.params);
+	free(r.strength);
+	continue;
+      }
       if (v) {
 	if (r.f >= 0) {
 	  e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
@@ -6633,6 +6739,7 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb++;
   }
 
@@ -6669,6 +6776,7 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	fprintf(f2, "\t %15.8E\n", h.egrid[i]);
       }
     }
+    fflush(f2);
        
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -6692,6 +6800,9 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadAIRecord(f1, &r, swp);
       if (n == 0) break;
+      if (_print_header) {
+	continue;
+      }
       if (v) {
 	if (r.f >= 0) {
 	  e = mem_en_table[r.b].energy - mem_en_table[r.f].energy;
@@ -6721,6 +6832,7 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb++;
   }
 
@@ -6728,13 +6840,13 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 }
 
 int AIBranch(char *fn, int ib, int ia,
-	     double *te, double *pa, double *ta) {
+	     double *te, double *pa, double *pr, double *ta) {
   F_HEADER fh;
   AI_HEADER h;
   AI_RECORD r;
   TFILE *f;
-  int n, i, k, nt;
-  double a, b, c, e;
+  int n, i, k, nt, nta, ntr;
+  double a, b, c, d, e;
   int swp;
     
   if (mem_en_table == NULL) {
@@ -6755,29 +6867,48 @@ int AIBranch(char *fn, int ib, int ia,
    
   a = 0.0;
   c = 0.0;
+  d = 0.0;
   nt = 0;
+  nta = 0;
+  ntr = 0;
   for (i = 0; i < fh.nblocks; i++) {
     n = ReadAIHeader(f, &h, swp);
     if (n == 0) break;
     for (k = 0; k < h.ntransitions; k++) {
       n = ReadAIRecord(f, &r, swp);
       if (n == 0) break;
+      e = mem_en_table[r.b].energy - mem_en_table[r.f].energy;
       if (r.b == ib) {
-	e = mem_en_table[r.b].energy - mem_en_table[r.f].energy;
 	b = RATE_AU*r.rate;
 	a += b;
-	if (r.f == ia) {
-	  c += b;
+	nta++;
+      }
+      if (r.f == ia) {
+	if (e < 0) e -= h.emin;
+	if (e > 0) {
+	  b = 0.5*(mem_en_table[r.b].j+1.0);
+	  b *= PI*PI*r.rate/(e*(mem_en_table[r.f].j+1.0));
+	  b *= AREA_AU20*HARTREE_EV;
+	  d += b;
+	  //printf("%d %d %d %g\n", ntr, r.f, r.b, b);
+	  ntr++;
 	}
+      }
+      if (r.b == ib && r.f == ia) {
+	c += b;      
 	nt++;
       }
     }    
     free(h.egrid);
   }
+
+  if (ib < 0) nt = ntr;
+  if (ia < 0) nt = nta;
   
   *pa = c;
+  *pr = d;
   *ta = a;
-  if (ia >= 0) {
+  if (ia >= 0 && ib >= 0) {
     *te = mem_en_table[ib].energy - mem_en_table[ia].energy;
     *te *= HARTREE_EV;
   } else {
@@ -6820,6 +6951,7 @@ int PrintAIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	fprintf(f2, "\t %15.8E\n", h.egrid[i]);
       }
     }
+    fflush(f2);
     
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -6844,6 +6976,10 @@ int PrintAIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadAIMRecord(f1, &r, swp);
       if (n == 0) break;
+      if (_print_header) {
+	free(r.rate);
+	continue;
+      }
       if (v) {
 	e = mem_en_table[r.b].energy - mem_en_table[r.f].energy;
 	fprintf(f2, "%6d %2d %6d %2d %11.4E %2d\n",
@@ -6868,6 +7004,7 @@ int PrintAIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb++;
   }
 
@@ -6929,6 +7066,7 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	fprintf(f2, "\t %15.8E\n", h.usr_egrid[i]);
       }
     }
+    fflush(f2);
 
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -6954,7 +7092,11 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadCIRecord(f1, &r, swp, &h);
       if (n == 0) break;
-      
+      if (_print_header) {
+	free(r.params); 
+	free(r.strength);
+	continue;
+      }
       if (v) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
 	fprintf(f2, "%6d %10d %6d %10d %11.4E %2d\n",
@@ -6998,6 +7140,7 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb++;
   }
 
@@ -7047,6 +7190,7 @@ int PrintCIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	fprintf(f2, "\t %15.8E\n", h.usr_egrid[i]);
       }
     }
+    fflush(f2);
 
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -7072,7 +7216,10 @@ int PrintCIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadCIMRecord(f1, &r, swp, &h);
       if (n == 0) break;
-      
+      if (_print_header) {
+	free(r.strength);
+	continue;
+      }
       if (v) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
 	fprintf(f2, "%6d %2d %6d %2d %11.4E %2d\n",
@@ -7119,6 +7266,7 @@ int PrintCIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb++;
   }
 
@@ -7151,6 +7299,7 @@ int PrintSPTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "ICOMP\t= %s\n", h.icomplex);
     fprintf(f2, "FBLK\t= %d\n", h.fblock);
     fprintf(f2, "FCOMP\t= %s\n", h.fcomplex);
+    fflush(f2);
 
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -7175,6 +7324,9 @@ int PrintSPTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadSPRecord(f1, &r, &rx, swp, utr);
       if (n == 0) break;
+      if (_print_header) {
+	continue;
+      }
       e = r.energy;
       if (v) e *= HARTREE_EV;
       a = r.strength;
@@ -7191,6 +7343,7 @@ int PrintSPTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb += 1;
   }
   
@@ -7330,6 +7483,7 @@ int PrintRTTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 
     fprintf(f2,"              NB          TR          CE");
     fprintf(f2, "          RR          AI          CI\n");
+    fflush(f2);
 
     IDX_RECORD *idx = NULL;
     if (vs && h.ntransitions > 1) {
@@ -7357,6 +7511,9 @@ int PrintRTTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadRTRecord(f1, &r, swp);
       if (n == 0) break;
+      if (_print_header) {
+	continue;
+      }
       if (r.ci < 0) {
 	r.ce *= HARTREE_EV;
       }
@@ -7367,6 +7524,7 @@ int PrintRTTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb += 1;
   }
 
@@ -7398,6 +7556,7 @@ int PrintDRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "E\t= %15.8E\n", e);
     fprintf(f2, "JLEV\t= %d\n", h.j);
     fprintf(f2, "NREC\t= %d\n", h.vn);
+    fflush(f2);
 
     IDX_RECORD *idx = NULL;
     int hp = 0;
@@ -7422,6 +7581,9 @@ int PrintDRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       n = ReadDRRecord(f1, &r, swp);
       if (n == 0) break;
+      if (_print_header) {
+	continue;
+      }
       e = r.energy;
       e1 = r.etrans;
       if (v) {
@@ -7440,6 +7602,7 @@ int PrintDRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       free(idx);
       FSEEK(f1, h.position+nh+h.length, SEEK_SET);
     }
+    fflush(f2);
     nb++;
   }
 
@@ -12245,6 +12408,10 @@ void SetOptionDBase(char *s, char *sp, int ip, double dp) {
   
   if (0 == strcmp(s, "dbase:print_empty")) {
     _print_empty = ip;
+    return;
+  }
+  if (0 == strcmp(s, "dbase:print_header")) {
+    _print_header = ip;
     return;
   }
   if (0 == strcmp(s, "dbase:combex")) {
