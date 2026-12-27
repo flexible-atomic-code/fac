@@ -7919,7 +7919,7 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
       FFLUSH(f);
     } else {
       if (a) {
-	sprintf(s, "# %3d %8d\n", p, ion->nele, ion->nlevels);
+	sprintf(s, "# %3d %8d\n", ion->nele, ion->nlevels);
 	FWRITE(s, 1, strlen(s), f);
       }
       for (t = 0; t < ion->nlevels; t++) {	
@@ -7949,7 +7949,7 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
 	    x = ion->iblock[t]->rc1[q];
 	    FWRITE(&x, sizeof(double), 1, f);	
 	  } else {
-	    sprintf(s, "%3d %8d %8d %8d %15ld %5d %5d %15.8E %10.4E %10.4E %10.4E %10.4E %10.4E\n", 
+	    sprintf(s, "%3d %8d %8d %8d %15lld %5d %5d %15.8E %10.4E %10.4E %10.4E %10.4E %10.4E\n", 
 		    nele, t, ion->iblock[t]->ib, q,
 		    (long long)(ion->sweight[t]-1),
 		    ion->ibase[t], ion->vnl[t], ion->energy[t],
