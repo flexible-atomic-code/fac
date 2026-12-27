@@ -5399,7 +5399,7 @@ int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NLEV\t= %d\n", h.nlevels);
-    fprintf(f2, "  ILEV  IBASE    ENERGY       P   VNL         2J\n");
+    fprintf(f2, "  ILEV  IBASE    ENERGY       P   VNL              2J\n");
     fflush(f2);    
     for (i = 0; i < h.nlevels; i++) {
       n = ReadENRecord(f1, &r, swp);
