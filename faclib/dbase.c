@@ -8487,7 +8487,8 @@ int GetNComplex(NCOMPLEX *c, char *s) {
   i = 0;
   while (1) {
     if (i == MAXNCOMPLEX-1) {
-      printf("Num of NCOMPLEX shells exceeded the limit %d\n", MAXNCOMPLEX-1);
+      printf("Num of NCOMPLEX shells exceeded the limit %d: %s\n",
+	     MAXNCOMPLEX-1, s);
       exit(1);
     }
     n = strtol(s, &p, 10);
@@ -10176,7 +10177,7 @@ int GroupLevels(EN_RECORD *rs, int nr, double ei, double des,
 	  }
 	  for (; j < LNAME; j++) rg[ng].r.name[j] = '\0';
 	}
-	SaveFloatToInt(w, &rg[ng].r.ibase);
+	SaveFloatToInt(wt, &rg[ng].r.ibase);
 	rg[ng].r.energy *= w0;
 	for (k = 0; k < n; k++) {
 	  j = i-n+k;
@@ -11593,7 +11594,7 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 	  if (rt[i] == NULL) continue;
 	  if (rt[i]->rate > 0) {
 	    ilo = i%ngrp[k];
-	    rt[i]->rate /= rg[k][ilo].r.ibase+1.0;
+	    rt[i]->rate /= WFromENRecord(&rg[k][ilo].r);
 	    WriteAIRecord(f1[5], rt[i]);
 	    nt1++;
 	  }
@@ -11717,9 +11718,9 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 		ilo = i%ngrp[k];
 		iup = i/ngrp[k];
 		if (irc == RC_CE || irc == RC_RE) {
-		  wgt = rg[k][iup].r.ibase + 1.0;
+		  wgt = WFromENRecord(&rg[k][iup].r);
 		} else {
-		  wgt = rg[k-1][iup].r.ibase + 1.0;
+		  wgt = WFromENRecord(&rg[k-1][iup].r);
 		}
 		for (t = 0; t < ntd; t++) {
 		  rt[i]->rc[t] /= wgt;
