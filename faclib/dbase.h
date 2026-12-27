@@ -60,7 +60,7 @@
 #define LNAME0 56
 #define LNAME       128
 
-#define MAXNCOMPLEX 8
+#define MAXNCOMPLEX 16
 
 typedef struct _GROUPMOD_ {
   int minlevs, maxlevs;
