@@ -2197,7 +2197,7 @@ int CIMCross(char *ifn, char *ofn, int i0, int i1,
       if (n == 0) break;
       if ((r.b == i0 || i0 < 0) && (r.f == i1 || i1 < 0)) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "# %6d\t%6d\t%6d\t%6d\t%15.8E\t%5d\t%2d\n",
+	fprintf(f2, "# %6d\t%6lld\t%6d\t%6lld\t%15.8E\t%5d\t%2d\n",
 		r.b, (long long)(mem_en_table[r.b].sw-1),
 		r.f, (long long)(mem_en_table[r.f].sw-1),
 		e*HARTREE_EV, negy, r.nsub);
