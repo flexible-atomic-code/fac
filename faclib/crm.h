@@ -73,7 +73,7 @@ typedef struct _ION_ {
   int nlevels;
   LBLOCK **iblock;
   int *ilev;
-  int *j;
+  float *sweight;
   short *p;
   short *vnl, *vni;
   short *sw;
