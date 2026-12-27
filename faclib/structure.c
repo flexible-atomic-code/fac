@@ -2872,7 +2872,7 @@ int AddToULevels(int ng, int *kg) {
     for (j = 0; j < g->n_cfgs; j++) {
       lev.pb = j;
       c = GetConfigFromGroup(kg[i], j);
-      lev.ilev = ((int)(fabs(c->sweight)+0.25))-1;
+      SaveFloatToInt((float)(fabs(c->sweight)), &lev.ilev);
       lev.pj = c->sweight < 0;
       c->energy = AverageEnergyConfig(c);
       c->energy += c->delta+c->shift;
@@ -2923,7 +2923,7 @@ int AddToLevels(HAMILTON *h, int ng, int *kg) {
       for (j = 0; j < g->n_cfgs; j++) {
 	lev.pb = j;
 	c = GetConfigFromGroup(kg[i], j);
-	lev.ilev = ((int)(fabs(c->sweight)+0.25))-1;
+	SaveFloatToInt((float)(fabs(c->sweight)), &lev.ilev);
 	if (c->nr == 2) {
 	  lev.pj = -1;
 	} else {
@@ -4182,7 +4182,10 @@ int SaveLevels(char *fn, int m, int n) {
 
       r.ilev = i;
       r.p = lev->pj;
-      r.j = -1;
+      //earlier version save stat. weight-1 in ibase as int, with r.j=-1
+      //r.j = -1;
+      //now save stat. weight as float in ibase, with r.j=-9;
+      r.j = -9;
       r.ibase = lev->ilev;
       r.energy = lev->energy;
 

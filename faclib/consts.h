@@ -382,4 +382,7 @@ extern double AMU;
 /* crm */
 #define WCOEF 6.578404314465e-16 //convert rate to fwhm in eV = hbar
 
+#define INTMAX 2147483640
+#define SHTMAX 32760
+
 #endif

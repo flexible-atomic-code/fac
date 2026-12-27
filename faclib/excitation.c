@@ -2365,7 +2365,7 @@ int CollisionStrengthUTA(double *qkt, double *params,
     type = CollisionStrengthUTA0(qkc, e, &be0,
 				 lev1->iham, lev2->iham,
 				 lev1->pb, lev2->pb, p1, p2);
-    wb = (lev1->ilev+1.0)*(lev2->ilev+1.0);
+    wb = GetFloatFromInt(&lev1->ilev)*GetFloatFromInt(&lev2->ilev);
     for (ie = 0; ie < n_egrid1; ie++) {
       qkc[ie] *= wb;
     }
@@ -2397,7 +2397,7 @@ int CollisionStrengthUTA(double *qkt, double *params,
 	kc1 = lev2->pb;
       }
       wb = lev1->mixing[t]*lev1->mixing[t];
-      wb *= (j+1.0)*(lev2->ilev+1.0);
+      wb *= (j+1.0)*GetFloatFromInt(&lev2->ilev);
       if (wb > wm) {
 	type = ty;
 	wm = wb;
@@ -2434,7 +2434,7 @@ int CollisionStrengthUTA(double *qkt, double *params,
 	kc1 = s->kcfg;
       }
       wb = lev2->mixing[t]*lev2->mixing[t];
-      wb *= (j+1.0)*(lev1->ilev+1.0);
+      wb *= (j+1.0)*GetFloatFromInt(&lev1->ilev);
       if (wb > wm) {
 	type = ty;
 	wm = wb;
@@ -2700,7 +2700,7 @@ int CollisionStrengthUTA1(double *qkt, double *params,
     }
   }
 
-  d = (lev1->ilev+1.0)*q1*(j2+1.0-q2)/((j1+1.0)*(j2+1.0));
+  d = GetFloatFromInt(&lev1->ilev)*q1*(j2+1.0-q2)/((j1+1.0)*(j2+1.0));
   for (ie = 0; ie < n_egrid1; ie++) {
     qkc[ie] *= d;
   }

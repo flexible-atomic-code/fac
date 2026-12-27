@@ -611,10 +611,11 @@ def cs0(z, k, nd=0, nm=0, na=0, ni=0, kmi=1, km=7):
         
     return r1
 
-def cs(z, k, nd=0, nm=0, na=0, ni=0, km=7):
+def cs(z, k, nd=0, nm=0, na=0, ni=0, ni2=0, ni3=0, km=7):
     if k == 0:
         if km < 0:
-            return {'nm':1, 'nd':0, 'na':1, 'ni':0, 'km':0,'z':z,'k':k}
+            return {'nm':1, 'nd':0, 'na':1, 'ni':0,
+                    'ni2':0, 'ni3':0, 'km':0,'z':z,'k':k}
         else:
             return {'g0':[('1s0',1,1,1,1,1,1,1,1),('1a0',1,1,1,1,1,1,1,1)]}
     
@@ -652,6 +653,11 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, km=7):
         nm = na
     if nd > na:
         nd = na
+
+    if ni2 == 0:
+        ni2 = ni
+    if ni3 == 0:
+        ni3 = 2
         
     if km < 0:
         r = {}
@@ -660,6 +666,8 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, km=7):
         r['na'] = na
         r['km'] = km
         r['ni'] = ni
+        r['ni2'] = ni2
+        r['ni3'] = ni3
         r['z'] = z
         r['k'] = k
         return r
@@ -684,11 +692,11 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, km=7):
             cib.append(c)
     if k > 1:
         for a in cib:
-            for b in r1e(a, nmin=1+nv-ni):
+            for b in r1e(a, nmin=1+nv-ni2):
                 ci2.append(b)
     if k > 2:
         for a in ci2:
-            for b in r1e(a, nmin=1+nv-ni):
+            for b in r1e(a, nmin=1+nv-ni3):
                 ci3.append(b)
                 
     c1 = []

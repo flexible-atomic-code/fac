@@ -132,12 +132,18 @@ typedef struct _EN_RECORD_ {
   (sizeof(short)*2+sizeof(int)*2+sizeof(double)+LNCOMPLEX+LSNAME0+LNAME0)
   
 typedef struct _EN_SRECORD_ {
-  int p;
-  int k;
-  int j;
+  short p;
+  short j;
+  float sw;
   int ibase;
   double energy;
 } EN_SRECORD;
+
+typedef struct _ENF_SRECORD_ {
+  int p;
+  int j;
+  double energy;
+} ENF_SRECORD;
 
 typedef struct _ENF_HEADER_ {
   long int position;
@@ -672,9 +678,9 @@ int MemENTableWC(char *fn, int k0, int *ifk, short ***nc);
 int MemENFTable(char *fn);
 void ConstructFileNameEN(char *ifn, char *efn);
 EN_SRECORD *GetMemENTable(int *s);
-EN_SRECORD *GetMemENFTable(int *s);
+ENF_SRECORD *GetMemENFTable(int *s);
 EN_SRECORD *GetOrLoadMemENTable(int *s, char *fn);
-EN_SRECORD *GetOrLoadMemENFTable(int *s, char *fn);
+ENF_SRECORD *GetOrLoadMemENFTable(int *s, char *fn);
 int WriteENRecord(TFILE *f, EN_RECORD *r);
 int WriteENFRecord(TFILE *f, ENF_RECORD *r);
 int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp);
@@ -835,5 +841,8 @@ int LoadTransMod(char *fn, int z, TRANSMOD *sd);
 int FindNRShells(int nele, EN_RECORD *r, int nm, short *nqc, short *nqs);
 int LoadGroupMod(char *fn, int z, GROUPMOD *d);
 void IonizedMatch(char *fn0, char *fn1, int ib, int nbm);
+void SaveFloatToInt(float d, int *a);
+float GetFloatFromInt(int *a);
+
 #endif
 
