@@ -1113,7 +1113,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
 			   lev2->iham, lev1->iham,
 			   lev2->pb, lev1->pb, &qb);
     if (r < 0) return r;
-    wb = qb*(lev1->ilev+1.0)*(lev2->ilev+1.0);
+    wb = qb*GetFloatFromInt(&lev1->ilev)*GetFloatFromInt(&lev2->ilev);
     for (ie = 0; ie < n_usr; ie++) {
       qku[ie] *= wb;
     }
@@ -1145,7 +1145,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
       }
       if (r < 0) continue;
       wb = lev1->mixing[t]*lev1->mixing[t];
-      wb *= (j+1.0)*(lev2->ilev+1.0)*qb;
+      wb *= (j+1.0)*GetFloatFromInt(&lev2->ilev)*qb;
       if (wb > wm) {
 	klb = r;
 	wm = wb;
@@ -1182,7 +1182,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
       if (r < 0) continue;
       c = GetConfig(s);
       wb = lev2->mixing[t]*lev2->mixing[t];
-      wb *= (lev1->ilev+1.0)*(j+1.0)*qb;
+      wb *= GetFloatFromInt(&lev1->ilev)*(j+1.0)*qb;
       if (wb > wm) {
 	klb = r;
 	wm = wb;
@@ -1295,7 +1295,7 @@ int IonizeStrengthUTA1(double *qku, double *qkc, double *te,
     ip = (nq - 1)*nq/2;
     for (j = 0; j < nqk; j++) {
       qkc[j] = (cbo_params[ip+klb][j]/(*te)) * (PI/2.0);
-      qkc[j] *= qb*(lev1->ilev+1.0);
+      qkc[j] *= qb*GetFloatFromInt(&lev1->ilev);
     }
     for (i = 0; i < n_usr; i++) {
       if (uta_tegrid) {
@@ -1326,7 +1326,7 @@ int IonizeStrengthUTA1(double *qku, double *qkc, double *te,
     if (qk_mode == QK_BED) {
       kb = OrbitalIndex(idatum->s[1].n, idatum->s[1].kappa, 0.0);
       es = BEScale(kb, *te);
-      b0 = ((4.0*PI)/(*te))*qb*(lev1->ilev+1.0) - b0;
+      b0 = ((4.0*PI)/(*te))*qb*GetFloatFromInt(&lev1->ilev) - b0;
       int j0 = 0;
       for (j = 0; j < n_egrid; j++) {
 	qku[j] = qku[j]*logx[j] + 
@@ -1370,7 +1370,7 @@ int IonizeStrengthUTA1(double *qku, double *qkc, double *te,
       kb = OrbitalIndex(idatum->s[1].n, idatum->s[1].kappa, 0.0);
       ierr = CIRadialQkIntegrated(qke, *te, kb, kb);
       for (j = 0; j < n_egrid; j++) {
-	qku[j] = qke[j]*qb*(lev1->ilev+1.0);
+	qku[j] = qke[j]*qb*GetFloatFromInt(&lev1->ilev);
       }      
       ip = BornFormFactorTE(NULL);
       if (ip >= 0) {

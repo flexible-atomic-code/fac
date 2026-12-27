@@ -60,7 +60,7 @@ static char _dbname[NDB][8] = {"EN", "TR", "CE", "RR", "AI", "CI", "SP", "RT",
 			       "RO", "CX", "RC"};
 static EN_SRECORD *mem_en_table = NULL;
 static int mem_en_table_size = 0;
-static EN_SRECORD *mem_enf_table = NULL;
+static ENF_SRECORD *mem_enf_table = NULL;
 static int mem_enf_table_size = 0;
 static int iground;
 static double _eground[N_ELEMENTS1];
@@ -5166,13 +5166,13 @@ EN_SRECORD *GetOrLoadMemENTable(int *s, char *fn) {
   return mem_en_table;
 }
 
-EN_SRECORD *GetMemENFTable(int *s) {
+ENF_SRECORD *GetMemENFTable(int *s) {
   *s = mem_enf_table_size;
   return mem_enf_table;
 }
 
 
-EN_SRECORD *GetOrLoadMemENFTable(int *s, char *fn) {
+ENF_SRECORD *GetOrLoadMemENFTable(int *s, char *fn) {
   char efn[1024];
   if (mem_enf_table && mem_enf_table_size > 0) {
     *s = mem_enf_table_size;
@@ -5184,15 +5184,36 @@ EN_SRECORD *GetOrLoadMemENFTable(int *s, char *fn) {
   return mem_enf_table;
 }
 
+void SaveFloatToInt(float d, int *a) {
+  float *p;
+  p = (float *) a;
+  *p = d;
+}
+
+float GetFloatFromInt(int *a) {
+  float *p;
+  p = (float *) a;
+  return *p;
+}
+
 int JFromENRecord(EN_RECORD *r) {
-  if (r->j < 0) return r->ibase;
+  if (r->j == -9 || r->j == -8) {
+    float d = GetFloatFromInt(&r->ibase)-1;
+    if (d < INTMAX) return (int)d;
+    else return INTMAX;
+  } else if (r->j < 0) {
+    return r->ibase;
+  }
   return r->j;
 }
 
 double WFromENRecord(EN_RECORD *r) {
   double w, k;
+  
   if (r->j >= 0) w = 1.0 + r->j;
-  else {
+  else if (r->j == -9 || r->j == -8) {
+    w = GetFloatFromInt(&r->ibase);
+  } else {
     k = (-r->j)/10;
     w = 1.0 + r->ibase;    
     if (k > 0) {
@@ -5274,21 +5295,9 @@ int MemENTableWC(char *fn, int k0, int *ifk, short ***nc) {
       if (r.energy < _eground[h.nele]) _eground[h.nele] = r.energy;
       mem_en_table[r.ilev].energy = r.energy;
       mem_en_table[r.ilev].p = r.p;
-      if (r.j < 0) {
-	j = -((-r.j)%10);
-	k = (-r.j)/10;
-	mem_en_table[r.ilev].k = k;
-	mem_en_table[r.ilev].j = r.ibase;
-	if (j == -2) {
-	  mem_en_table[r.ilev].ibase = -1;
-	} else {
-	  mem_en_table[r.ilev].ibase = -nlevels-1;
-	}
-      } else {
-	mem_en_table[r.ilev].k = 0;
-	mem_en_table[r.ilev].j = r.j;
-	mem_en_table[r.ilev].ibase = r.ibase;
-      }
+      mem_en_table[r.ilev].ibase = r.ibase;
+      mem_en_table[r.ilev].sw = WFromENRecord(&r);
+      mem_en_table[r.ilev].j = r.j;
       if (nc && h.nele >= k0) {
 	kk = h.nele-k0;
 	GetNComplex(ncomplex, r.ncomplex);
@@ -5353,7 +5362,7 @@ int MemENFTable(char *fn) {
     if (r.ilev >= nlevels) nlevels = r.ilev+1;
   }
   
-  mem_enf_table = (EN_SRECORD *) malloc(sizeof(EN_SRECORD)*nlevels);
+  mem_enf_table = (ENF_SRECORD *) malloc(sizeof(EN_SRECORD)*nlevels);
   mem_enf_table_size = nlevels;
 
   FSEEK(f, SIZE_F_HEADER, SEEK_SET);
@@ -5378,8 +5387,10 @@ int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   EN_RECORD r;
   int n, i;
   int nb;
+  float sw;
   double e;
-  int p, vnl, j, ibase;
+  int p, vnl, ibase;
+  long long jj;
 
   nb = 0;
   while (1) {
@@ -5406,10 +5417,11 @@ int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	p = 0;
 	vnl = r.p;
       }
-      j = JFromENRecord(&r);
+      sw = WFromENRecord(&r);
+      jj = (long long)(sw-1.0);
       ibase = IBaseFromENRecord(&r);
-      fprintf(f2, "%6d %6d %15.8E %1d %5d %10d %-32s %-48s %-s\n",
-	      r.ilev, ibase, e, p, vnl, j, r.ncomplex, r.sname, r.name);
+      fprintf(f2, "%6d %6d %15.8E %1d %5d %15ld %-32s %-48s %-s\n",
+	      r.ilev, ibase, e, p, vnl, jj, r.ncomplex, r.sname, r.name);
     }
     fflush(f2);
     nb += 1;
@@ -5738,11 +5750,11 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	    e = rx.energy;
 	  }
 	  gf = OscillatorStrength(h.multipole, e, r.strength, &a);
-	  a /= (mem_en_table[r.upper].j + 1.0);
+	  a /= (mem_en_table[r.upper].sw);
 	  a *= RATE_AU;
-	  fprintf(f2, "%6d %10d %6d %10d %13.6E %13.6E %13.6E %13.6E %13.6E %10.3E\n",
-		  r.upper, mem_en_table[r.upper].j, 
-		  r.lower, mem_en_table[r.lower].j,
+	  fprintf(f2, "%6d %15ld %6d %15ld %13.6E %13.6E %13.6E %13.6E %13.6E %10.3E\n",
+		  r.upper, (long long)(mem_en_table[r.upper].sw-1), 
+		  r.lower, (long long)(mem_en_table[r.lower].sw-1),
 		  (e*HARTREE_EV), 
 		  (rx.sdev*HARTREE_EV), gf, a, r.strength, rx.sci);
 	} else {
@@ -5754,11 +5766,11 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	if (v) {
 	  e = mem_en_table[r.upper].energy - mem_en_table[r.lower].energy;
 	  gf = OscillatorStrength(h.multipole, e, (double)r.strength, &a);
-	  a /= (mem_en_table[r.upper].j + 1.0);
+	  a /= (mem_en_table[r.upper].sw);
 	  a *= RATE_AU;
-	  fprintf(f2, "%6d %10d %6d %10d %13.6E %13.6E %13.6E %13.6E\n",
-		  r.upper, mem_en_table[r.upper].j,
-		  r.lower, mem_en_table[r.lower].j,
+	  fprintf(f2, "%6d %15ld %6d %15ld %13.6E %13.6E %13.6E %13.6E\n",
+		  r.upper, (long long)(mem_en_table[r.upper].sw-1),
+		  r.lower, (long long)(mem_en_table[r.lower].sw-1),
 		  (e*HARTREE_EV), gf, a, r.strength);
 	} else {
 	  fprintf(f2, "%6d %6d %13.6E\n", 
@@ -5897,7 +5909,7 @@ int TRBranch(char *fn, int upper, int lower,
       if (r.upper == upper) {
 	e = mem_en_table[r.upper].energy - mem_en_table[r.lower].energy;
 	OscillatorStrength(h.multipole, e, r.strength, &b);
-	b /= (mem_en_table[r.upper].j + 1.0);
+	b /= (mem_en_table[r.upper].sw);
 	b *= RATE_AU;
 	a += b;
 	if (r.lower == lower) {
@@ -6010,9 +6022,9 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.upper].energy - mem_en_table[r.lower].energy;
-	fprintf(f2, "%6d %10d %6d %10d %11.4E %d\n",
-		r.lower, mem_en_table[r.lower].j,
-		r.upper, mem_en_table[r.upper].j,
+	fprintf(f2, "%6d %15ld %6d %15ld %11.4E %d\n",
+		r.lower, (long long)(mem_en_table[r.lower].sw-1),
+		r.upper, (long long)(mem_en_table[r.upper].sw-1),
 		e*HARTREE_EV, r.nsub);
 	fprintf(f2, "%11.4E %11.4E %11.4E\n", 
 		r.bethe, r.born[0], r.born[1]*HARTREE_EV);
@@ -6044,7 +6056,7 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	    if (h.usr_egrid_type == 1) a += be;
 	    a *= 2.0*(1.0 + 0.5*FINE_STRUCTURE_CONST2 * a);
 	    a = PI * AREA_AU20/a;
-	    if (!h.msub) a /= (mem_en_table[r.lower].j+1.0);
+	    if (!h.msub) a /= (mem_en_table[r.lower].sw);
 	    a *= r.strength[p2];
 	    fprintf(f2, "%11.4E %11.4E %11.4E\n",
 		    eu*HARTREE_EV, r.strength[p2], a);
@@ -6481,9 +6493,9 @@ int PrintCXTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {	
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "%6d %2d %6d %2d %4d %15.8E\n",
-		r.b, mem_en_table[r.b].j,
-		r.f, mem_en_table[r.f].j,
+	fprintf(f2, "%6d %15ld %6d %15ld %4d %15.8E\n",
+		r.b, (long long)(mem_en_table[r.b].sw-1),
+		r.f, (long long)(mem_en_table[r.f].sw-1),
 		r.vnl, e*HARTREE_EV);
 	for (t = 0; t < h.ne0; t++) {
 	  fprintf(f2, "%12.5E %12.5E\n",
@@ -6675,15 +6687,15 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       if (v) {
 	if (r.f >= 0) {
 	  e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	  fprintf(f2, "%6d %10d %6d %10d %11.4E %6d\n",
-		  r.b, mem_en_table[r.b].j, 
-		  r.f, mem_en_table[r.f].j,
+	  fprintf(f2, "%6d %15ld %6d %15ld %11.4E %6d\n",
+		  r.b, (long long)(mem_en_table[r.b].sw-1), 
+		  r.f, (long long)(mem_en_table[r.f].sw-1),
 		  (e*HARTREE_EV), r.kl);
 	} else {
 	  e = (double)(*((float *) &r.kl));
 	  r.kl = -r.f;
-	  fprintf(f2, "%6d %10d %6d %10d %11.4E %6d\n",
-		  r.b, mem_en_table[r.b].j, 
+	  fprintf(f2, "%6d %15ld %6d %15ld %11.4E %6d\n",
+		  r.b, (long long)(mem_en_table[r.b].sw-1), 
 		  r.f, -1,
 		  (e*HARTREE_EV), r.kl);
 	}
@@ -6718,9 +6730,9 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	  phi = 2.0*PI*FINE_STRUCTURE_CONST*r.strength[t]*AREA_AU20;
 	  rr = phi * pow(FINE_STRUCTURE_CONST*eph, 2) / (2.0*ee);
 	  rr /= 1.0+0.5*FINE_STRUCTURE_CONST2*ee;
-	  phi /= (mem_en_table[r.b].j + 1.0);
+	  phi /= (mem_en_table[r.b].sw);
 	  if (r.f >= 0) {
-	    rr /= (mem_en_table[r.f].j + 1.0);
+	    rr /= (mem_en_table[r.f].sw);
 	  }
 	  fprintf(f2, "%11.4E %11.4E %11.4E %11.4E\n",
 		  eu*HARTREE_EV, rr, phi, r.strength[t]);
@@ -6812,15 +6824,15 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	if (e < 0) er = e - h.emin;
 	else er = e;
 	if (r.f >= 0) {
-	  sdr = 0.5*(mem_en_table[r.b].j + 1.0);
-	  sdr *= PI*PI*r.rate/(er*(mem_en_table[r.f].j + 1.0));
+	  sdr = 0.5*mem_en_table[r.b].sw;
+	  sdr *= PI*PI*r.rate/(er*mem_en_table[r.f].sw);
 	  sdr *= AREA_AU20*HARTREE_EV;
 	} else {
 	  sdr = 0.0;
 	}
-	fprintf(f2, "%6d %10d %6d %10d %11.4E %11.4E %11.4E\n",
-		r.b, mem_en_table[r.b].j,
-		r.f, r.f>=0?mem_en_table[r.f].j:-1,
+	fprintf(f2, "%6d %15ld %6d %15ld %11.4E %11.4E %11.4E\n",
+		r.b, (long long)(mem_en_table[r.b].sw-1),
+		r.f, r.f>=0?(long long)(mem_en_table[r.f].sw-1):-1,
 		e*HARTREE_EV, (RATE_AU*r.rate), sdr);
       } else {
 	fprintf(f2, "%6d %6d %15.8E\n", r.b, r.f, r.rate);
@@ -6886,8 +6898,8 @@ int AIBranch(char *fn, int ib, int ia,
       if (r.f == ia) {
 	if (e < 0) e -= h.emin;
 	if (e > 0) {
-	  b = 0.5*(mem_en_table[r.b].j+1.0);
-	  b *= PI*PI*r.rate/(e*(mem_en_table[r.f].j+1.0));
+	  b = 0.5*(mem_en_table[r.b].sw);
+	  b *= PI*PI*r.rate/(e*(mem_en_table[r.f].sw));
 	  b *= AREA_AU20*HARTREE_EV;
 	  d += b;
 	  //printf("%d %d %d %g\n", ntr, r.f, r.b, b);
@@ -6982,9 +6994,9 @@ int PrintAIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.b].energy - mem_en_table[r.f].energy;
-	fprintf(f2, "%6d %2d %6d %2d %11.4E %2d\n",
-		r.b, mem_en_table[r.b].j,
-		r.f, mem_en_table[r.f].j,
+	fprintf(f2, "%6d %6ld %6d %6ld %11.4E %2d\n",
+		r.b, (long long)(mem_en_table[r.b].sw-1),
+		r.f, (long long)(mem_en_table[r.f].sw-1),
 		e*HARTREE_EV, r.nsub);
 	for (m = 0; m < r.nsub; m += 2) {
 	  fprintf(f2, "%11.4E %11.4E\n", 
@@ -7099,9 +7111,9 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "%6d %10d %6d %10d %11.4E %2d\n",
-		r.b, mem_en_table[r.b].j,
-		r.f, mem_en_table[r.f].j,
+	fprintf(f2, "%6d %15ld %6d %15ld %11.4E %2d\n",
+		r.b, (long long)(mem_en_table[r.b].sw-1),
+		r.f, (long long)(mem_en_table[r.f].sw-1),
 		e*HARTREE_EV, r.kl);
       } else {
 	fprintf(f2, "%6d %6d %2d\n", r.b, r.f, r.kl);
@@ -7121,7 +7133,7 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	  a = e1;
 	  if (h.usr_egrid_type == 1) a += be;
 	  a *= 1.0 + 0.5*FINE_STRUCTURE_CONST2*a;
-	  a = AREA_AU20/(2.0*a*(mem_en_table[r.b].j + 1.0));
+	  a = AREA_AU20/(2.0*a*(mem_en_table[r.b].sw));
 	  a *= r.strength[t];
 	  fprintf(f2, "%11.4E %11.4E %11.4E\n",
 		  e1*HARTREE_EV, r.strength[t], a);
@@ -7222,9 +7234,9 @@ int PrintCIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "%6d %2d %6d %2d %11.4E %2d\n",
-		r.b, mem_en_table[r.b].j,
-		r.f, mem_en_table[r.f].j,
+	fprintf(f2, "%6d %6ld %6d %6ld %11.4E %2d\n",
+		r.b, (long long)(mem_en_table[r.b].sw-1),
+		r.f, (long long)(mem_en_table[r.f].sw-1),
 		e*HARTREE_EV, r.nsub);
       } else {
 	fprintf(f2, "%6d %6d %2d\n", r.b, r.f, r.nsub);
@@ -7795,7 +7807,7 @@ int AdjustEnergy(int nlevs, int *ilevs, double *e,
       if (n == 0) break;
       ae0 = mem_en_table[ar.b].energy - mem_en_table[ar.f].energy;
       if (ae0 < 0) ae0 -= ah.emin;
-      if (mem_en_table[ar.b].ibase >= 0) {
+      if (mem_en_table[ar.b].j >= 0) {
 	e0 = 0.0;
 	k0 = ISearch(ar.b, nlevs, ilevs);
 	if (k0 >= 0) e0 += e[k0];
@@ -8068,8 +8080,8 @@ int CompareENRecordEnergySU(const void *p0, const void *p1) {
   r0 = (EN_RECORD *) p0;
   r1 = (EN_RECORD *) p1;
 
-  if (r0->j != -1 && r1->j == -1) return -1;
-  else if (r0->j == -1 && r1->j != -1) return 1;
+  if (r0->j != -9 && r1->j == -9) return -1;
+  else if (r0->j == -9 && r1->j != -9) return 1;
   if (r0->energy < r1->energy) {
     return -1;
   } else if (r0->energy > r1->energy) {
@@ -9814,7 +9826,7 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
 		      r3.strength = tstr;
 		      memcpy(r3.params, r3u[ibk].params, sizeof(float)*h3.nparams);
 		      memcpy(r3.strength, r3u[ibk].strength, sizeof(float)*h3.n_usr);
-		      tde = rrq[i0]*(metable[r3.b].j+1.0);
+		      tde = rrq[i0]*(metable[r3.b].sw);
 		      if (j == 0) tde /= (2*kbk-1.0);
 		      else tde /= (2*kbk+1.0);
 		      r3.params[0] *= tde;
@@ -10076,16 +10088,13 @@ int GroupLevels(EN_RECORD *rs, int nr, double ei, double des,
 		int minlev, LEVGRP *rg) {
   int i, ii, iu, ku, n, ng, j, k, j0;
   double e0, w0, w, wt;
+  float sw;
 
   if (nr <= minlev) {
     ng = nr;
     if (rg) {
       for (i = 0; i < ng; i++) {
 	memcpy(&rg[i].r, &rs[i], sizeof(EN_RECORD));
-	if (rg[i].r.j >= 0) {
-	  rg[i].r.ibase = rg[i].r.j;
-	  rg[i].r.j = -2;
-	}
 	rg[i].nlev = 1;
 	rg[i].ilev = malloc(sizeof(int));
 	rg[i].ilev[0] = i;
@@ -10096,7 +10105,7 @@ int GroupLevels(EN_RECORD *rs, int nr, double ei, double des,
 
   ku = nr;
   for (i = 0; i < nr; i++) {
-    if (rs[i].j == -1) {
+    if (rs[i].j == -9) {
       ku = i;
       break;
     }
@@ -10123,10 +10132,6 @@ int GroupLevels(EN_RECORD *rs, int nr, double ei, double des,
   if (rg) {
     for (i = 0; i < ng; i++) {
       memcpy(&rg[i].r, &rs[i], sizeof(EN_RECORD));
-      if (rg[i].r.j >= 0) {
-	rg[i].r.ibase = rg[i].r.j;
-	rg[i].r.j = -2;
-      }
       rg[i].nlev = 1;
       rg[i].ilev = malloc(sizeof(int));
       rg[i].ilev[0] = i;
@@ -10156,12 +10161,8 @@ int GroupLevels(EN_RECORD *rs, int nr, double ei, double des,
 	  wt += w;
 	}
 	memcpy(&rg[ng].r, &(rs[j0]), sizeof(EN_RECORD));
-	if (n == 1) {
-	  if (rg[ng].r.j >= 0) {
-	    rg[ng].r.j = -2;
-	  }
-	} else {
-	  rg[ng].r.j = -1;
+	if (n > 1) {
+	  rg[ng].r.j = -9;
 	  j = 0;
 	  for (k = 0; k < LNAME; k++) {	    
 	    if (rs[j0].name[k] == '(') {
@@ -10175,18 +10176,7 @@ int GroupLevels(EN_RECORD *rs, int nr, double ei, double des,
 	  }
 	  for (; j < LNAME; j++) rg[ng].r.name[j] = '\0';
 	}
-	if (wt > 0x80000000) {
-	  w = wt-1;
-	  j = w/0x80000000;
-	  w = j;
-	  w *= 0x80000000;
-	  w = wt-w;
-	  if (j < 0 || j > 3276) j = 3276;
-	  rg[ng].r.j = -(j*10 - rg[ng].r.j);
-	  rg[ng].r.ibase = (int)(w+0.1);
-	} else {
-	  rg[ng].r.ibase = (int)(wt-0.5);
-	}
+	SaveFloatToInt(w, &rg[ng].r.ibase);
 	rg[ng].r.energy *= w0;
 	for (k = 0; k < n; k++) {
 	  j = i-n+k;
@@ -10518,7 +10508,7 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
   EN_RECORD *ra[N_ELEMENTS1];  
   TFILE *f0, *f1[7];
   double ei, des, te, e, cs, cx, des0, des1, egrd[N_ELEMENTS1];
-  float fte;
+  float fte, sw;
   int *im, tlevs, nt0, nt1, nt2, minlevs, maxlevs;
   double wt0, wt1, tt0, tt1;
   int nbk, kbk, n2, nm2;
@@ -10588,16 +10578,15 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
     for (i = 0; i < h0.nlevels; i++) {
       j = klev[k];
       n = ReadENRecord(f0, &(ra[k][j]), swp);
-      if (i == 0) {
-	if (ra[k][j].j == -1 && !IsUTARecord(&ra[k][j])) {
-	  t = 1;
-	} else {
-	  t = 0;
-	}
-      }
+      //save stat. weight in ibase with j=-9      
+      sw = WFromENRecord(&ra[k][j]);
+      t = IsUTARecord(&ra[k][j]);
       if (t) {
-	ra[k][j].j = -2;
+	ra[k][j].j = -9;
+      } else {
+	ra[k][j].j = -8;
       }
+      SaveFloatToInt(sw, &ra[k][j].ibase);
       if (imin[k] > ra[k][j].ilev) imin[k] = ra[k][j].ilev;
       if (imax[k] < ra[k][j].ilev) imax[k] = ra[k][j].ilev;
       if (ra[k][j].energy < egrd[k]) {
@@ -10639,12 +10628,15 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
     fflush(stdout);
     if (klev[k] > 1) {
       j = igrd[k]-imin[k];
-      if (ra[k][j].j == -1) {
-	ra[k][j].j = -1000;
+      if (ra[k][j].j == -9) {
+	ra[k][j].j = -7;
       }
       qsort(ra[k], klev[k], sizeof(EN_RECORD), CompareENRecordEnergySU);
-      if (ra[k][0].j == -1000) {
-	ra[k][0].j = -1;
+      for (j = 0; j < klev[k]; j++) {
+	if (ra[k][0].j == -7) {
+	  ra[k][0].j = -9;
+	  break;
+	}
       }
     }
     if (k > 0) {
@@ -11588,7 +11580,7 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 		rt[j]->b = rg[k][ilo].r.ilev;
 		rt[j]->f = rg[k-1][iup].r.ilev;
 	      }	      
-	      cs = r5.rate*(mem_en_table[r5.b].j+1.0);
+	      cs = r5.rate*(mem_en_table[r5.b].sw);
 	      rt[j]->rate += cs;
 	    }
 	    nt0++;
@@ -11705,7 +11697,7 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 		      rt[j]->upper = rg[k-1][iup].r.ilev;
 		    }		      
 		  }
-		  wgt = mem_en_table[r6.upper].j+1.0;
+		  wgt = mem_en_table[r6.upper].sw;
 		  for (t = 0; t < ntd; t++) {
 		    rt[j]->rc[t] += r6.rc[t]*wgt;
 		  }

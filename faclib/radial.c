@@ -3571,7 +3571,7 @@ int SetScreenConfig(int iter, double uot, int fix_sco) {
     }
     int nx = 7, iu;
     double ug[7], ng[7];
-    if (_zorb > 0 && _zorb < 2 && e0 >= eth && fabs(nb1-nb0) > EPS8) {
+    if (_zorb >= 0 && _zorb < 2 && e0 >= eth && fabs(nb1-nb0) > EPS8) {
       fu = (u1-u0)/(nx-1);
       ug[0] = u0;
       for (iu = 1; iu < nx; iu++) {

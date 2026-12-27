@@ -1303,7 +1303,7 @@ int BoundFreeOSUTA1(double *rqu, double *rqc, double *eb,
     }
   }      
 
-  d = (lev1->ilev+1.0)*(q1/(j1+1.0));
+  d = GetFloatFromInt(&lev1->ilev)*(q1/(j1+1.0));
   for (ie = 0; ie < n_usr; ie++) {
     rqu[ie] *= d;
   }
@@ -1525,10 +1525,9 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
     r = BoundFreeOSUTA0(m0, lev2->iham, lev1->iham, lev2->pb, lev1->pb,
 			*eb, rq, &kb, &qb);    
     if (r < 0) return -1;
-    wb = qb*(lev1->ilev+1.0)*(lev2->ilev+1.0);
+    wb = qb*GetFloatFromInt(&lev1->ilev)*GetFloatFromInt(&lev2->ilev);
     for (ie = 0; ie < n_egrid; ie++) {
       tq[ie] = rq[ie]*wb;    
-      //printf("u1: %d %d %d %d %d %d %g %g %g\n", rec, f, qb, lev1->ilev+1, lev2->ilev+1, ie, wb, rq[ie], tq[ie]);
     }
   } else if (_rr_uff < 0 && lev1->n_basis > 0) {
     sym = GetSymmetry(lev1->pj);
@@ -1551,7 +1550,8 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
 	kc1 = s->kcfg;
       }
       if (r < 0) continue;
-      wb = (lev2->ilev+1.0)*(j+1.0)*q1*lev1->mixing[t]*lev1->mixing[t];
+      wb = GetFloatFromInt(&lev2->ilev)*(j+1.0)*q1;
+      wb *= lev1->mixing[t]*lev1->mixing[t];
       if (wb > wm) {
 	wm = wb;
 	kb = k1;
@@ -1583,7 +1583,8 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
 	kc1 = lev1->pb;
       }
       if (r < 0) continue;
-      wb = (lev1->ilev+1.0)*(j+1.0)*q1*lev2->mixing[t]*lev2->mixing[t];
+      wb = GetFloatFromInt(&lev1->ilev)*(j+1.0)*q1;
+      wb *= lev2->mixing[t]*lev2->mixing[t];
       if (wb > wm) {
 	wm = wb;
 	kb = k1;
@@ -2350,7 +2351,7 @@ int AutoionizeRateUTA(double *rate, double *e, int rec, int f) {
   if (lev1->n_basis == 0 && lev2->n_basis == 0) {
     r = AutoionizeRateUTA0(rate, e, lev2->iham, lev1->iham,
 			   lev2->pb, lev1->pb);
-    (*rate) *= lev2->ilev+1.0;
+    (*rate) *= GetFloatFromInt(&lev2->ilev);
     return r;
   }
   if (_ai_uff < 0) {
@@ -2376,7 +2377,7 @@ int AutoionizeRateUTA(double *rate, double *e, int rec, int f) {
 	  kc1 = s->kcfg;
 	}
 	c = GetConfig(s);
-	wb = (lev2->ilev+1.0)*lev1->mixing[t]*lev1->mixing[t];
+	wb = GetFloatFromInt(&lev2->ilev)*lev1->mixing[t]*lev1->mixing[t];
 	*rate += wb*rq;
       }
     } else if (lev2->n_basis > 0) {

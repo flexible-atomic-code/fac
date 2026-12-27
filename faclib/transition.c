@@ -518,7 +518,7 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
   if (lev1->n_basis == 0 && lev2->n_basis == 0) {
     k = TRMultipoleUTA0(strength, rx, m, lev1->iham, lev2->iham,
 			lev1->pb, lev2->pb, te, p1, p2, ks, pk0, pk1);
-    wb = (lev1->ilev+1.0)*(lev2->ilev+1.0);
+    wb = GetFloatFromInt(&lev1->ilev)*GetFloatFromInt(&lev2->ilev);
     if (m0 != 0) {
       *strength *= sqrt(wb);
     } else {
@@ -557,7 +557,7 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
 	}
       }
       if (k == 0) continue;
-      wb = (j+1.0)*(lev2->ilev+1.0);
+      wb = (j+1.0)*GetFloatFromInt(&lev2->ilev);
       wb *= lev1->mixing[t]*lev1->mixing[t];
       if (wb > wm) {
 	wm = wb;
@@ -611,7 +611,7 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
 	}
       }
       if (k == 0) continue;
-      wb = (j+1.0)*(lev1->ilev+1.0);
+      wb = (j+1.0)*GetFloatFromInt(&lev1->ilev);
       wb *= lev2->mixing[t]*lev2->mixing[t];
       if (wb > wm) {
 	wm = wb;
@@ -862,7 +862,8 @@ int TRMultipoleUTA1(double *strength, TR_EXTRA *rx,
   } else {
     r = MultipoleRadialFR(aw, m, k0, k1, transition_option.gauge);
   }
-  *strength = sqrt((lev1->ilev+1.0)*q1*(j2+1.0-q2)/((j1+1.0)*(j2+1.0)))*r;
+  *strength = GetFloatFromInt(&lev1->ilev)*q1*(j2+1.0-q2)/((j1+1.0)*(j2+1.0));
+  *strength = sqrt(*strength)*r;
   if (m0 == 0) {
     *strength = OscillatorStrength(m, rx->energy, *strength, &r);
   }
@@ -2094,7 +2095,7 @@ int PolarizeCoeff(char *ifn, char *ofn, int i0, int i1) {
   F_HEADER fh;
   TRF_HEADER h;
   TRF_RECORD r;
-  EN_SRECORD *mem_en_table;
+  ENF_SRECORD *mem_en_table;
   int swp, mem_en_table_size;
   
   mem_en_table = GetMemENFTable(&mem_en_table_size);
