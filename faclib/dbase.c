@@ -6696,7 +6696,7 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	  r.kl = -r.f;
 	  fprintf(f2, "%6d %15lld %6d %15lld %11.4E %6d\n",
 		  r.b, (long long)(mem_en_table[r.b].sw-1), 
-		  r.f, -1,
+		  r.f, (long long)(-1),
 		  (e*HARTREE_EV), r.kl);
 	}
       } else {
