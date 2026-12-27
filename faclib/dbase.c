@@ -5420,7 +5420,7 @@ int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       sw = WFromENRecord(&r);
       jj = (long long)(sw-1.0);
       ibase = IBaseFromENRecord(&r);
-      fprintf(f2, "%6d %6d %15.8E %1d %5d %15ld %-32s %-48s %-s\n",
+      fprintf(f2, "%6d %6d %15.8E %1d %5d %15lld %-32s %-48s %-s\n",
 	      r.ilev, ibase, e, p, vnl, jj, r.ncomplex, r.sname, r.name);
     }
     fflush(f2);
@@ -5752,7 +5752,7 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	  gf = OscillatorStrength(h.multipole, e, r.strength, &a);
 	  a /= (mem_en_table[r.upper].sw);
 	  a *= RATE_AU;
-	  fprintf(f2, "%6d %15ld %6d %15ld %13.6E %13.6E %13.6E %13.6E %13.6E %10.3E\n",
+	  fprintf(f2, "%6d %15lld %6d %15lld %13.6E %13.6E %13.6E %13.6E %13.6E %10.3E\n",
 		  r.upper, (long long)(mem_en_table[r.upper].sw-1), 
 		  r.lower, (long long)(mem_en_table[r.lower].sw-1),
 		  (e*HARTREE_EV), 
@@ -5768,7 +5768,7 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	  gf = OscillatorStrength(h.multipole, e, (double)r.strength, &a);
 	  a /= (mem_en_table[r.upper].sw);
 	  a *= RATE_AU;
-	  fprintf(f2, "%6d %15ld %6d %15ld %13.6E %13.6E %13.6E %13.6E\n",
+	  fprintf(f2, "%6d %15lld %6d %15lld %13.6E %13.6E %13.6E %13.6E\n",
 		  r.upper, (long long)(mem_en_table[r.upper].sw-1),
 		  r.lower, (long long)(mem_en_table[r.lower].sw-1),
 		  (e*HARTREE_EV), gf, a, r.strength);
@@ -6022,7 +6022,7 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.upper].energy - mem_en_table[r.lower].energy;
-	fprintf(f2, "%6d %15ld %6d %15ld %11.4E %d\n",
+	fprintf(f2, "%6d %15lld %6d %15lld %11.4E %d\n",
 		r.lower, (long long)(mem_en_table[r.lower].sw-1),
 		r.upper, (long long)(mem_en_table[r.upper].sw-1),
 		e*HARTREE_EV, r.nsub);
@@ -6493,7 +6493,7 @@ int PrintCXTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {	
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "%6d %15ld %6d %15ld %4d %15.8E\n",
+	fprintf(f2, "%6d %15lld %6d %15lld %4d %15.8E\n",
 		r.b, (long long)(mem_en_table[r.b].sw-1),
 		r.f, (long long)(mem_en_table[r.f].sw-1),
 		r.vnl, e*HARTREE_EV);
@@ -6687,14 +6687,14 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       if (v) {
 	if (r.f >= 0) {
 	  e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	  fprintf(f2, "%6d %15ld %6d %15ld %11.4E %6d\n",
+	  fprintf(f2, "%6d %15lld %6d %15lld %11.4E %6d\n",
 		  r.b, (long long)(mem_en_table[r.b].sw-1), 
 		  r.f, (long long)(mem_en_table[r.f].sw-1),
 		  (e*HARTREE_EV), r.kl);
 	} else {
 	  e = (double)(*((float *) &r.kl));
 	  r.kl = -r.f;
-	  fprintf(f2, "%6d %15ld %6d %15ld %11.4E %6d\n",
+	  fprintf(f2, "%6d %15lld %6d %15lld %11.4E %6d\n",
 		  r.b, (long long)(mem_en_table[r.b].sw-1), 
 		  r.f, -1,
 		  (e*HARTREE_EV), r.kl);
@@ -6830,7 +6830,7 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	} else {
 	  sdr = 0.0;
 	}
-	fprintf(f2, "%6d %15ld %6d %15ld %11.4E %11.4E %11.4E\n",
+	fprintf(f2, "%6d %15lld %6d %15lld %11.4E %11.4E %11.4E\n",
 		r.b, (long long)(mem_en_table[r.b].sw-1),
 		r.f, r.f>=0?(long long)(mem_en_table[r.f].sw-1):-1,
 		e*HARTREE_EV, (RATE_AU*r.rate), sdr);
@@ -6994,7 +6994,7 @@ int PrintAIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.b].energy - mem_en_table[r.f].energy;
-	fprintf(f2, "%6d %6ld %6d %6ld %11.4E %2d\n",
+	fprintf(f2, "%6d %6lld %6d %6lld %11.4E %2d\n",
 		r.b, (long long)(mem_en_table[r.b].sw-1),
 		r.f, (long long)(mem_en_table[r.f].sw-1),
 		e*HARTREE_EV, r.nsub);
@@ -7111,7 +7111,7 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "%6d %15ld %6d %15ld %11.4E %2d\n",
+	fprintf(f2, "%6d %15lld %6d %15lld %11.4E %2d\n",
 		r.b, (long long)(mem_en_table[r.b].sw-1),
 		r.f, (long long)(mem_en_table[r.f].sw-1),
 		e*HARTREE_EV, r.kl);
@@ -7234,7 +7234,7 @@ int PrintCIMTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "%6d %6ld %6d %6ld %11.4E %2d\n",
+	fprintf(f2, "%6d %6lld %6d %6lld %11.4E %2d\n",
 		r.b, (long long)(mem_en_table[r.b].sw-1),
 		r.f, (long long)(mem_en_table[r.f].sw-1),
 		e*HARTREE_EV, r.nsub);
