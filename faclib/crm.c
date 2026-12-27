@@ -274,7 +274,7 @@ static void InitIonData(void *p, int n) {
     ion->nlevels = 0;
     ion->iblock = NULL;
     ion->ilev = NULL;
-    ion->j = NULL;
+    ion->sweight = NULL;
     ion->vnl = NULL;
     ion->nk = NULL;
     ion->ibase = NULL;
@@ -305,7 +305,7 @@ static void FreeIonData(void *p) {
   if (ion->nlevels > 0) {
     free(ion->iblock);
     free(ion->ilev);
-    free(ion->j);
+    free(ion->sweight);
     free(ion->vnl);
     free(ion->nk);
     free(ion->ibase);
@@ -591,7 +591,7 @@ void ExtrapolateEN(int iion, ION *ion) {
   
   ion->iblock = (LBLOCK **) realloc(ion->iblock, sizeof(LBLOCK *)*nlev);
   ion->ilev = (int *) realloc(ion->ilev, sizeof(int)*nlev);
-  ion->j = (int *) realloc(ion->j, sizeof(int)*nlev);
+  ion->sweight = (float *) realloc(ion->sweight, sizeof(float)*nlev);
   ion->vnl = (short *) realloc(ion->vnl, sizeof(short)*nlev);
   ion->nk = (short *) realloc(ion->nk, sizeof(short)*nlev);
   ion->izp = (short *) realloc(ion->izp, sizeof(short)*nlev);
@@ -644,7 +644,7 @@ void ExtrapolateEN(int iion, ION *ion) {
 	  q++;
 	  ion->iblock[p] = blkp;
 	  ion->ilev[p] = q;
-	  ion->j[p] = ion->j[k];
+	  ion->sweight[p] = ion->sweight[k];
 	  ion->vnl[p] = n*100 + ion->vnl[k]%100;
 	  ion->nk[p] = ion->nk[k];
 	  ion->izp[p] = 0;
@@ -909,8 +909,8 @@ void ExtrapolateAI(ION *ion, int inv, int **irb) {
 	  if (e < EPS16) continue;
 	  b = ai_extra[k];
 	  r0.dir = b*r->dir;
-	  AIRate(&(r0.dir), &(r0.inv), inv, ion->j[r->i], ion->j[r->f],
-		 e, r0.dir/RATE_AU);
+	  AIRate(&(r0.dir), &(r0.inv), inv, ion->sweight[r->i],
+		 ion->sweight[r->f], e, r0.dir/RATE_AU);
 	  AddRate(ion, ion->ai_rates, &r0, 0, irb);
 	}
 	r->inv *= a;
@@ -1140,7 +1140,7 @@ int SetBlocks(double ni, char *ifn) {
     ion->iblock = (LBLOCK **) malloc(sizeof(LBLOCK *)*nlevels);
     for (i = 0; i < nlevels; i++) ion->iblock[i] = NULL;
     ion->ilev = (int *) malloc(sizeof(int)*nlevels);
-    ion->j = (int *) malloc(sizeof(int)*nlevels);
+    ion->sweight = (float *) malloc(sizeof(float)*nlevels);
     ion->p = (short *) malloc(sizeof(short)*nlevels);
     ion->vnl = (short *) malloc(sizeof(short)*nlevels);
     ion->nk = (short *) malloc(sizeof(short)*nlevels);
@@ -1262,7 +1262,7 @@ int SetBlocks(double ni, char *ifn) {
 	    ion1->iblock[q]->ionized = 1;
 	    ion->iblock[p] = ion1->iblock[q];
 	    ion->ilev[p] = ion1->ilev[q];
-	    ion->j[p] = JFromENRecord(&(r0[i]));
+	    ion->sweight[p] = WFromENRecord(&(r0[i]));
 	    ion->nk[p] = h.nele;
 	    GetNComplex(ncomplex, r0[i].ncomplex);
 	    if (r0[i].p < 0) {
@@ -1352,7 +1352,7 @@ int SetBlocks(double ni, char *ifn) {
 	    nlevels++;
 	    ion->iblock[p] = blkp;
 	    ion->ilev[p] = q;
-	    ion->j[p] = JFromENRecord(&(r0[i]));
+	    ion->sweight[p] = WFromENRecord(&(r0[i]));
 	    ion->nk[p] = h.nele;
 	    if (r0[i].p < 0) {
 	      ion->vnl[p] = -r0[i].p;
@@ -1515,7 +1515,7 @@ int SetBlocks(double ni, char *ifn) {
 	nlevels++;
 	ion->iblock[p] = blkp;
 	ion->ilev[p] = q;
-	ion->j[p] = JFromENRecord(&(r));
+	ion->sweight[p] = WFromENRecord(&(r));
 	ion->nk[p] = h.nele;
 	if (r.p < 0) {
 	  ion->vnl[p] = -r.p;
@@ -1541,16 +1541,17 @@ int SetBlocks(double ni, char *ifn) {
 	ion->sw[p] = 0;
 	if (ion->nele == 2) {
 	  if (r.ncomplex[0] == '1' && r.ncomplex[1] == '*') {
-	    int nn, kk;
+	    int nn, kk, jj;
 	    nn = ion->vnl[p]/100;
 	    kk = 2*(ion->vnl[p]%100);
+	    jj = (int)(ion->sweight[p]-1);
 	    if (kk == 0) {
-	      if (ion->j[p] == 0) {
+	      if (jj == 0) {
 		ion->sw[p] = 1;
 	      } else {
 		ion->sw[p] = 3;
 	      }
-	    } else if (ion->j[p] != kk) {
+	    } else if (jj != kk) {
 	      ion->sw[p] = 3;
 	    } else if (ion->vnl[p] < 10000) {
 	      if (s3nk[ion->vnl[p]] == 0) {
@@ -1971,7 +1972,7 @@ int InitBlocks(void) {
 	blk1->n[j] += r->dir;
 	if (r->inv > 0.0 && photon_density > 0.0) {
 	  a = photon_density * r->inv;
-	  b = a * (ion->j[r->f]+1.0)/(ion->j[r->i]+1.0);
+	  b = a * (ion->sweight[r->f])/(ion->sweight[r->i]);
 #pragma omp atomic
 	  blk1->total_rate[j] += b;
 	  j = ion->ilev[r->f];
@@ -1985,14 +1986,14 @@ int InitBlocks(void) {
 	  b *= 2.0*b*FINE_STRUCTURE_CONST;
 	  a /= b;
 	  double zt = z-ion->nele+1.0;
-	  double fij = a/(ion->j[r->f]+1.0);
+	  double fij = a/(ion->sweight[r->f]);
 	  double za = zt*FINE_STRUCTURE_CONST;
 	  int type = TransitionType(blk1->ncomplex, blk2->ncomplex);
 	  int nlo = type%100;
 	  int nup = (type/100)%100;
 	  double efs = (_starkefs*0.25*zt*zt/(nup*nup*nup))*(za*za);
 	  double rde = Max(efs, de);
-	  double rij = sqrt(fij*1.5*_starkrij*(ion->j[r->i]+1.0)/rde);
+	  double rij = sqrt(fij*1.5*_starkrij*(ion->sweight[r->i])/rde);
 	  if (nup == 2 && nlo == 2 && ion->nele == 1) rij *= _starkrij2;
 	  b = zt-1.0;
 	  b = Max(0.01, b);
@@ -2004,7 +2005,7 @@ int InitBlocks(void) {
 	    b *= 3/(1+2/(zt*zt*zt));
 	  }	  
 	  double rdne = 3e2*electron_density*a*(b/de)/sqrt(tea);
-	  double rupe = rdne*exp(-de/tea)*(ion->j[r->i]+1.0)/(ion->j[r->f]+1.0);
+	  double rupe = rdne*exp(-de/tea)*(ion->sweight[r->i])/(ion->sweight[r->f]);
 	  de = rde*RATE_AU;
 	  double rdn = LimitImpactWidth(rdne, de, 1);
 	  double rup = LimitImpactWidth(rupe, de, 1);
@@ -2323,7 +2324,7 @@ int RateTable(char *fn, int nc, char *sc[], int md) {
       blk = ion->iblock[i];
       if (blk == NULL) continue;
       q = ion->ilev[i];
-      blk->n0[q] = ion->j[i] + 1.0;
+      blk->n0[q] = ion->sweight[i];
       blk->r[q] = ion->energy[i] - e0;
     }
     abt += ion->nt;
@@ -3449,15 +3450,15 @@ int BlockMatrix(void) {
 	    if (blk1 == blk2) {
 	      if (blk1->total_rate[ion->ilev[r->f]] == 0) {
 #pragma omp atomic
-		rex[i] += den*a*(ion->j[r->f]+1.0)/(ion->j[r->i]+1.0);
+		rex[i] += den*a*(ion->sweight[r->f])/(ion->sweight[r->i]);
 	      }
 	    } else {
 	      if (blk2->total_rate[ion->ilev[r->f]]) {
 #pragma omp atomic
-		bmatrix[p] += den*a*(ion->j[r->f]+1.0)/(ion->j[r->i]+1.0);
+		bmatrix[p] += den*a*(ion->sweight[r->f])/(ion->sweight[r->i]);
 	      } else {
 #pragma omp atomic
-		rex[i] += den*a*(ion->j[r->f]+1.0)/(ion->j[r->i]+1.0);
+		rex[i] += den*a*(ion->sweight[r->f])/(ion->sweight[r->i]);
 	      }
 	    }
 	  }	  
@@ -4019,7 +4020,7 @@ double BlockRelaxation(int iter) {
 	  a = photon_density * r->inv;	  
 	  if (blk1->r[p]) {
 #pragma omp atomic
-	    blk2->n[q] += blk1->r[p]*a*(ion->j[r->f]+1.0)/(ion->j[r->i]+1.0);
+	    blk2->n[q] += blk1->r[p]*a*(ion->sweight[r->f])/(ion->sweight[r->i]);
 	  }	  
 	  if (blk2->r[q]) {
 #pragma omp atomic
@@ -4964,7 +4965,7 @@ int LevelPopulation(void) {
 	ion1 = (ION *) ArrayGet(ions, k+1);
 	blk1 = ion1->iblock[ig1];
 	p1 = ion1->ilev[ig1];
-	blk->n[p] = log(blk1->n[p1]*c*(ion->j[ig]+1.0)/(ion1->j[ig1]+1.0));
+	blk->n[p] = log(blk1->n[p1]*c*(ion->sweight[ig])/(ion1->sweight[ig1]));
 	blk->n[p] -= (ion->energy[ig]-ion1->energy[ig1])/te;
 	blk->n[p] = exp(blk->n[p]);
       }
@@ -4986,12 +4987,12 @@ int LevelPopulation(void) {
 	    e0 = ion->energy[m];
 	    ig1 = m;
 	    n = p;
-	    blk->n[n] = log(blk1->n[p1]*c*(ion->j[m]+1.0)/(ion->j[ig]+1.0));
+	    blk->n[n] = log(blk1->n[p1]*c*(ion->sweight[m])/(ion->sweight[ig]));
 	    blk->n[n] -= (ion->energy[m]-ion->energy[ig])/te;
 	    blk->n[n] = exp(blk->n[n]);
 	    blk2 = blk;
 	  } else {	    
-	    blk->n[p] = log(blk2->n[n]*(ion->j[m]+1.0)/(ion->j[ig1]+1.0));
+	    blk->n[p] = log(blk2->n[n]*(ion->sweight[m])/(ion->sweight[ig1]));
 	    blk->n[p] -= (ion->energy[m]-ion->energy[ig1])/te;
 	    blk->n[p] = exp(blk->n[p]);
 	    blk->n[p] = 0.0;
@@ -5003,7 +5004,7 @@ int LevelPopulation(void) {
 	    blk->n[p] = 0.0;
 	    continue;
 	  }
-	  blk->n[p] = log(blk1->n[p1]*(ion->j[m]+1.0)/(ion->j[ig]+1.0));
+	  blk->n[p] = log(blk1->n[p1]*(ion->sweight[m])/(ion->sweight[ig]));
 	  blk->n[p] -= (ion->energy[m]-ion->energy[ig])/te;
 	  blk->n[p] = exp(blk->n[p]);
 	  nt += blk->n[p];
@@ -5184,7 +5185,7 @@ int SpecTable(char *fn, int rrc, double strength_threshold) {
       r.upper = m;
       r.lower = p;
       r.energy = ion->energy[m]-e0;
-      r.rrate = ion->j[m]+1.0;
+      r.rrate = ion->sweight[m];
       r.trate = blk->total_rate[p];
       r.wstk = 0.0;
       r.wimp = 0.0;
@@ -5249,15 +5250,15 @@ int SpecTable(char *fn, int rrc, double strength_threshold) {
 	    b = 0.0;
 	    if (rrc/10 == 1) {
 	      r.energy = -e;
-	      a = rt->dir*(ion->j[rt->i]+1.0);
+	      a = rt->dir*(ion->sweight[rt->i]);
 	      e *= HARTREE_EV;
-	      a *= factor/(e*e*(ion->j[rt->f]+1.0));
+	      a *= factor/(e*e*(ion->sweight[rt->f]));
 	    } else {
 	      r.energy = e;
 	      a = rt->dir;
 	      if (rt->inv > 0.0 && photon_density > 0.0) {
 		b = photon_density * rt->inv;
-		b *= (ion->j[rt->f]+1.0)/(ion->j[rt->i]+1.0);
+		b *= (ion->sweight[rt->f])/(ion->sweight[rt->i]);
 	      }
 	    }
 	    r.strength = c * (a+b);	    
@@ -6119,7 +6120,6 @@ int SetCXRates(int m0, char *tgt) {
   
   for (k = 0; k < ions->dim; k++) {
     ion = (ION *) ArrayGet(ions, k);
-    int jg = ion->j[ion->ground];
     short pg = ion->p[ion->ground];
     ArrayFree(ion->cx_rates, FreeBlkRateData);
     int nbf = 0;
@@ -6133,7 +6133,7 @@ int SetCXRates(int m0, char *tgt) {
 	rt.i = ion->iground;
 	rt.f = i;
 	rt.inv = 0.0;
-	rt.dir = (ion->j[i]+1.0)/((2.0*vn*vn)*(2*vnp*vnp));
+	rt.dir = (ion->sweight[i])/((2.0*vn*vn)*(2*vnp*vnp));
 	AddRate(ion, ion->cx_rates, &rt, 0, irb);
       }
       continue;
@@ -6166,8 +6166,8 @@ int SetCXRates(int m0, char *tgt) {
 		rts[jb].f = r[jb].b;
 		rts[jb].dir = 0;
 		rts[jb].inv = 0;
-		j1 = ion->j[r[jb].f];
-		j2 = ion->j[r[jb].b];
+		j1 = (int)(ion->sweight[r[jb].f]-1);
+		j2 = (int)(ion->sweight[r[jb].b]-1);
 		e = ion->energy[r[jb].f] - ion->energy[r[jb].b];		
 		if (e < 0) continue;
 		if (sw_mode < 2 && sw != 0 && ion->sw[r[jb].b] != sw) continue;
@@ -6312,8 +6312,8 @@ int SetCXRates(int m0, char *tgt) {
 		rts[jb].f = xr[jb].b;
 		rts[jb].dir = 0;
 		rts[jb].inv = 0;
-		j1 = ion->j[xr[jb].f];
-		j2 = ion->j[xr[jb].b];
+		j1 = (int)(ion->sweight[xr[jb].f]-1);
+		j2 = (int)(ion->sweight[xr[jb].b]-1);
 		e = ion->energy[xr[jb].f] - ion->energy[xr[jb].b];
 		if (e < 0) continue;
 		cx->nep = xh.ne0;
@@ -6378,21 +6378,22 @@ int SetCXRates(int m0, char *tgt) {
 	if (vn > nmax) continue;
 	p = cx->idn[vn-1]+vl;
 	vl2 = 2*vl;
+	int jj = (int)(ion->sweight[i]-1);
 	if (ion->nele == 1) {
-	  if (ion->j[i] > vl2) {
+	  if (jj > vl2) {
 	    ion->icx[0][p] = i;
 	  } else {
 	    ion->icx[1][p] = i;
 	  }
 	} else {
-	  if (ion->j[i] == vl2) {
+	  if (jj == vl2) {
 	    if (ion->icx[2][p] < 0 && vl > 0) {
 	      ion->icx[2][p] = i;
 	    } else {
 	      ion->icx[0][p] = i;
 	    }
 	  } else {
-	    if (ion->j[i] < vl2) {
+	    if (jj < vl2) {
 	      ion->icx[1][p] = i;
 	    } else {
 	      ion->icx[3][p] = i;
@@ -6414,15 +6415,15 @@ int SetCXRates(int m0, char *tgt) {
 	rcx *= ion->acx;
       }
       if (ion->nele == 1) {
-	wt = ion->j[i]+1.0;
+	wt = ion->sweight[i];
 	vl = ion->vnl[i]%100;
 	if (vl > 0) wt += wt-2;
-	rt.dir = rcx*(ion->j[i]+1.0)/wt;	
+	rt.dir = rcx*(ion->sweight[i])/wt;	
 	AddRate(ion, ion->cx_rates, &rt, 0, irb);
 	i = ion->icx[1][p];
 	if (i >= 0) {
 	  rt.f = i;
-	  rt.dir = rcx*(ion->j[i]+1.0)/wt;
+	  rt.dir = rcx*(ion->sweight[i])/wt;
 	  AddRate(ion, ion->cx_rates, &rt, 0, irb);
 	}
       } else if (ion->nele == 2) {
@@ -6433,7 +6434,7 @@ int SetCXRates(int m0, char *tgt) {
 	}
 	if (ix == 4) continue;
 	i = ion->icx[ix][p];
-	wt = ion->j[i]+1.0;
+	wt = ion->sweight[i];
 	vl = ion->vnl[i]%100;
 	if (vl > 0) {
 	  if (ix == 1) {
@@ -6454,7 +6455,7 @@ int SetCXRates(int m0, char *tgt) {
 	for (ix = 1; ix < 4; ix++) {
 	  i = ion->icx[ix][p];
 	  if (i < 0) continue;
-	  rt.dir = rcx*(ion->j[i]+1.0)/wt;
+	  rt.dir = rcx*(ion->sweight[i])/wt;
 	  rt.f = i;
 	  AddRate(ion, ion->cx_rates, &rt, 0, irb);
 	}
@@ -6468,7 +6469,7 @@ int SetCXRates(int m0, char *tgt) {
 int SetCERates(int inv) {
   int nb, i, j, ib, jb, nrb;
   int n, m, m1, m2, k;
-  int j1, j2;
+  float sw1, sw2;
   int p, q;
   ION *ion;
   RATE rt[NRTB];
@@ -6522,7 +6523,7 @@ int SetCERates(int inv) {
 	n = ReadCERecord(f, &r[jb++], swp, &h);
 	if (jb == nrb) {
 	  ResetWidMPI();
-#pragma omp parallel default(shared) private(ib, j1, j2, e, cs, j, data, x, y)
+#pragma omp parallel default(shared) private(ib, sw1, sw2, e, cs, j, data, x, y)
 	  {
 	  data = _ce_data;
 	  y = data + 4;
@@ -6540,8 +6541,8 @@ int SetCERates(int inv) {
 	    }	      
 	    rt[ib].i = r[ib].lower;
 	    rt[ib].f = r[ib].upper;
-	    j1 = ion->j[r[ib].lower];
-	    j2 = ion->j[r[ib].upper];
+	    sw1 = ion->sweight[r[ib].lower];
+	    sw2 = ion->sweight[r[ib].upper];
 	    e = ion->energy[r[ib].upper] - ion->energy[r[ib].lower];
 	    data[0] = (e+bte)/bms;
 	    data[1] = r[ib].bethe;
@@ -6571,7 +6572,7 @@ int SetCERates(int inv) {
 	      y[m] = y[m1] + c*log(x[m]/x[m1]);
 	    }
 	    PrepCECrossData(m, data);
-	    CERate(&(rt[ib].dir), &(rt[ib].inv), inv, j1, j2, e, m,
+	    CERate(&(rt[ib].dir), &(rt[ib].inv), inv, sw1, sw2, e, m,
 		   data, rt[ib].i, rt[ib].f);
 	    if (ion->ace > 0) {
 	      rt[ib].dir *= ion->ace;
@@ -6619,7 +6620,7 @@ int SetCERates(int inv) {
 	  n = ReadCERecord(f, &r[jb++], swp, &h);
 	  if (jb == nrb) {
 	    ResetWidMPI();
-#pragma omp parallel default(shared) private(ib, j1, j2, e, cs, j, p, q, data, x, y)
+#pragma omp parallel default(shared) private(ib, sw1, sw2, e, cs, j, p, q, data, x, y)
 	    {	    
 	    data = _ce_data;
 	    y = data + 4;
@@ -6653,8 +6654,8 @@ int SetCERates(int inv) {
 		free(r[ib].strength);
 		continue;
 	      }	    
-	      j1 = ion->j[rt[ib].i];
-	      j2 = ion->j[rt[ib].f];
+	      sw1 = ion->sweight[rt[ib].i];
+	      sw2 = ion->sweight[rt[ib].f];
 	      e = ion0.energy[q] - ion0.energy[p];
 	      data[0] = (e+bte)/bms;
 	      data[1] = r[ib].bethe;
@@ -6684,7 +6685,7 @@ int SetCERates(int inv) {
 		y[m] = y[m1] + c*log(x[m]/x[m1]);
 	      }
 	      PrepCECrossData(m, data);
-	      CERate(&(rt[ib].dir), &(rt[ib].inv), inv, j1, j2, e, m,
+	      CERate(&(rt[ib].dir), &(rt[ib].inv), inv, sw1, sw2, e, m,
 		     data, rt[ib].i, rt[ib].f);
 	      if (ion0.ace > 0) {
 		rt[ib].dir *= ion0.ace;
@@ -6719,7 +6720,7 @@ int SetCERates(int inv) {
 int SetTRRates(int inv) {
   int nb, i, jb, nrb;
   int n, k;
-  int j1, j2;
+  float sw1, sw2;
   int p, q, m;
   ION *ion;
   RATE rt[NRTB], rtx[NRTB];
@@ -6773,7 +6774,7 @@ int SetTRRates(int inv) {
 	jb++;
 	if (jb == nrb) {
 	  ResetWidMPI();
-#pragma omp parallel default(shared) private(jb, j1, j2, e, gf, data)
+#pragma omp parallel default(shared) private(jb, sw1, sw2, e, gf, data)
 	  {
 	    int w = 0;
 	    for (jb = 0; jb < nrb; jb++) {
@@ -6791,15 +6792,15 @@ int SetTRRates(int inv) {
 		}
 	      }
 	      rt[jb].f = r[jb].lower;
-	      j1 = ion->j[r[jb].upper];
-	      j2 = ion->j[r[jb].lower];
+	      sw1 = ion->sweight[r[jb].upper];
+	      sw2 = ion->sweight[r[jb].lower];
 	      e = ion->energy[r[jb].upper] - ion->energy[r[jb].lower];
 	      if (iuta) e = rx[jb].energy;
 	      if (e > 0) {
 		gf = OscillatorStrength(h.multipole, e,
 					(double)(r[jb].strength), NULL);
 		if (iuta) gf *= rx[jb].sci;
-		TRRate(&(rt[jb].dir), &(rt[jb].inv), inv, j1, j2, e, (float)gf);
+		TRRate(&(rt[jb].dir), &(rt[jb].inv), inv, sw1, sw2, e, (float)gf);
 		if (ion->atr > 0) {
 		  rt[jb].dir *= ion->atr;
 		  rt[jb].inv *= ion->atr;
@@ -6818,7 +6819,7 @@ int SetTRRates(int inv) {
 		  if (_ce_nmax > 0 && _ce_nmax < ion->vnl[r[jb].upper]/100) {
 		    rtx[jb].f = -1;
 		  } else {
-		    CERate(&(rtx[jb].dir), &(rtx[jb].inv), 1, j2, j1, e, 0,
+		    CERate(&(rtx[jb].dir), &(rtx[jb].inv), 1, sw2, sw1, e, 0,
 			   data, rtx[jb].i, rtx[jb].f);
 		    if (ion->ace > 0) {
 		      rtx[jb].dir *= ion->ace;
@@ -6966,7 +6967,7 @@ int SetTRRates(int inv) {
 	  jb++;	
 	  if (jb == nrb) {
 	    ResetWidMPI();
-#pragma omp parallel default(shared) private(jb, j1, j2, e, gf, p, q)
+#pragma omp parallel default(shared) private(jb, sw1, sw2, e, gf, p, q)
 	    {
 	      int w = 0;
 	      for (jb = 0; jb < nrb; jb++) {
@@ -6984,15 +6985,15 @@ int SetTRRates(int inv) {
 		}
 		rt[jb].i = ion0.ionized_map[1][q];
 		rt[jb].f = ion0.ionized_map[1][p];
-		j1 = ion->j[rt[jb].i];
-		j2 = ion->j[rt[jb].f];
+		sw1 = ion->sweight[rt[jb].i];
+		sw2 = ion->sweight[rt[jb].f];
 		e = ion0.energy[q] - ion0.energy[p];
 		if (iuta) e = rx[jb].energy;	    
 		if (e > 0) {
 		  gf = OscillatorStrength(h.multipole, e,
 					  (double)(r[jb].strength), NULL);
 		  if (iuta) gf *= rx[jb].sci;
-		  TRRate(&(rt[jb].dir), &(rt[jb].inv), inv, j1, j2, e, (float)gf);
+		  TRRate(&(rt[jb].dir), &(rt[jb].inv), inv, sw1, sw2, e, (float)gf);
 		  if (ion0.atr > 0) {
 		    rt[jb].dir *= ion0.atr;
 		    rt[jb].inv *= ion0.atr;
@@ -7030,7 +7031,7 @@ int SetTRRates(int inv) {
 int SetCIRates(int inv) { 
   int nb, i, t, jb, nrb;
   int n, m, k;
-  int j1, j2;
+  float sw1, sw2;
   ION *ion;
   RATE rt[NRTB];
   F_HEADER fh;
@@ -7073,7 +7074,7 @@ int SetCIRates(int inv) {
 	n = ReadCIRecord(f, &r[jb++], swp, &h);
 	if (jb == nrb) {	  
 	  ResetWidMPI();
-#pragma omp parallel default(shared) private(jb, j1, j2, e)
+#pragma omp parallel default(shared) private(jb, sw1, sw2, e)
 	  {
 	    int w = 0;
 	    for (jb = 0; jb < nrb; jb++) {
@@ -7083,10 +7084,10 @@ int SetCIRates(int inv) {
 	      rt[jb].f = r[jb].f;
 	      rt[jb].dir = 0;
 	      rt[jb].inv = 0;
-	      j1 = ion->j[r[jb].b];
-	      j2 = ion->j[r[jb].f];
+	      sw1 = ion->sweight[r[jb].b];
+	      sw2 = ion->sweight[r[jb].f];
 	      e = ion->energy[r[jb].f] - ion->energy[r[jb].b];
-	      CIRate(&(rt[jb].dir), &(rt[jb].inv), inv, j1, j2, e, m,
+	      CIRate(&(rt[jb].dir), &(rt[jb].inv), inv, sw1, sw2, e, m,
 		     r[jb].params, rt[jb].i, rt[jb].f);
 	      if (ion->aci > 0) {
 		rt[jb].dir *= ion->aci;
@@ -7118,7 +7119,7 @@ int SetCIRates(int inv) {
 int SetRRRates(int inv) { 
   int nb, i, j, jb, nrb;
   int n, m, k;
-  int j1, j2;
+  float sw1, sw2;
   ION *ion;
   RATE rt[NRTB];
   F_HEADER fh;
@@ -7170,7 +7171,7 @@ int SetRRRates(int inv) {
 	n = ReadRRRecord(f, &r[jb++], swp, &h);
 	if (jb == nrb) {
 	  ResetWidMPI();
-#pragma omp parallel default(shared) private(jb, j1, j2, j, e, x, y, logx, p, data, cs)
+#pragma omp parallel default(shared) private(jb, sw1, sw2, j, e, x, y, logx, p, data, cs)
 	  {
 	    data = _rr_data;
 	    y = data + 1;
@@ -7190,8 +7191,8 @@ int SetRRRates(int inv) {
 	      }
 	      rt[jb].dir = 0;
 	      rt[jb].inv = 0;
-	      j1 = ion->j[r[jb].f];
-	      j2 = ion->j[r[jb].b];
+	      sw1 = ion->sweight[r[jb].f];
+	      sw2 = ion->sweight[r[jb].b];
 	      e = ion->energy[r[jb].f] - ion->energy[r[jb].b];
 	      data[0] = 3.5 + (r[jb].kl%1000);
 	      if (e < 0.0) {
@@ -7218,7 +7219,7 @@ int SetRRRates(int inv) {
 		p[j] = r[jb].params[j];
 	      }
 	      p[h.nparams-1] *= HARTREE_EV;
-	      RRRate(&(rt[jb].dir), &(rt[jb].inv), inv, j1, j2, e, m, data,
+	      RRRate(&(rt[jb].dir), &(rt[jb].inv), inv, sw1, sw2, e, m, data,
 		     rt[jb].i, rt[jb].f);
 	      if (ion->arr > 0) {
 		rt[jb].dir *= ion->arr;
@@ -7318,7 +7319,7 @@ int SetAIRatesInner(char *fn) {
 int SetAIRates(int inv) {
   int nb, i, ib, jb, nrb;
   int n, k;
-  int j1, j2;
+  float sw1, sw2;
   ION *ion, *ion1;
   RATE rt[NRTB];
   F_HEADER fh;
@@ -7361,7 +7362,7 @@ int SetAIRates(int inv) {
 	n = ReadAIRecord(f, &r[jb++], swp);
 	if (jb == nrb) {
 	  ResetWidMPI();
-#pragma omp parallel default(shared) private(jb, j1, j2, e, ibase, ib)
+#pragma omp parallel default(shared) private(jb, sw1, sw2, e, ibase, ib)
 	  {
 	    int w = 0;
 	    for (jb = 0; jb < nrb; jb++) {
@@ -7402,13 +7403,13 @@ int SetAIRates(int inv) {
 	      }
 	      rt[jb].i = r[jb].b;
 	      rt[jb].f = r[jb].f;
-	      j1 = ion->j[r[jb].b];
-	      j2 = ion->j[r[jb].f];
+	      sw1 = ion->sweight[r[jb].b];
+	      sw2 = ion->sweight[r[jb].f];
 	      e = ion->energy[r[jb].b] - ion->energy[r[jb].f];
 	      if (e < 0 && ion->ibase[r[jb].b] != r[jb].f) e -= ai_emin;
 	      if (e > EPS16) {
 		AIRate(&(rt[jb].dir), &(rt[jb].inv), inv,
-		       j1, j2, e, r[jb].rate);
+		       sw1, sw2, e, r[jb].rate);
 		if (ion->aai > 0) {
 		  rt[jb].dir *= ion->aai;
 		  rt[jb].inv *= ion->aai;
@@ -7602,7 +7603,7 @@ int DRStrength(char *fn, int nele, int mode, int ilev0) {
     if (ion->nele - 1 == nele) {
       if (mode < 0) {
 	hdr.energy = ion->energy[ion->iground];
-	hdr.j = ion->j[ion->iground];
+	hdr.j = (int)(ion->sweight[ion->iground]-1);
 	hdr.ilev = ion->iground;
 	for (t = 0; t < ion->nlevels; t++) {
 	  blk1 = ion->iblock[t];
@@ -7624,7 +7625,7 @@ int DRStrength(char *fn, int nele, int mode, int ilev0) {
 	  r1.ilev = t;
 	  r1.ibase = ion->ibase[t];
 	  r1.energy = ion->energy[t] - ion->energy[ion->iground];
-	  r1.j = ion->j[t];
+	  r1.j = (int)(ion->sweight[t]-1);
 	  r1.vl = vl;
 	  r1.ai = 0.0;
 	  r1.total_rate = blk1->total_rate[p];
@@ -7635,7 +7636,7 @@ int DRStrength(char *fn, int nele, int mode, int ilev0) {
 	}
       } else {
 	hdr.energy = ion->energy[ilev0];
-	hdr.j = ion->j[ilev0];
+	hdr.j = (int)(ion->sweight[ilev0]-1);
 	for (t = 0; t < ion->ai_rates->dim; t++) {
 	  brts = (BLK_RATE *) ArrayGet(ion->ai_rates, t);
 	  blk1 = brts->fblock;
@@ -7659,7 +7660,7 @@ int DRStrength(char *fn, int nele, int mode, int ilev0) {
 	    r1.ilev = r->i;
 	    r1.ibase = ion->ibase[r->i];
 	    r1.energy = ion->energy[r->i] - ion->energy[ilev0];
-	    r1.j = ion->j[r->i];
+	    r1.j = (int)(ion->sweight[r->i]-1);
 	    r1.vl = vl;
 	    r1.ai = r->dir;
 	    r1.total_rate = blk1->total_rate[p];
@@ -7936,7 +7937,7 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
 	    FWRITE(&t, sizeof(int), 1, f);
 	    FWRITE(&(ion->iblock[t]->ib), sizeof(int), 1, f);
 	    FWRITE(&q, sizeof(int), 1, f);
-	    FWRITE(&(ion->j[t]), sizeof(int), 1, f);
+	    FWRITE(&(ion->sweight[t]), sizeof(float), 1, f);
 	    FWRITE(&(ion->ibase[t]), sizeof(short), 1, f);
 	    FWRITE(&(ion->vnl[t]), sizeof(short), 1, f);
 	    FWRITE(&(ion->energy[t]), sizeof(double), 1, f);
@@ -7948,8 +7949,9 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
 	    x = ion->iblock[t]->rc1[q];
 	    FWRITE(&x, sizeof(double), 1, f);	
 	  } else {
-	    sprintf(s, "%3d %8d %8d %8d %8d %5d %5d %15.8E %10.4E %10.4E %10.4E %10.4E %10.4E\n", 
-		    nele, t, ion->iblock[t]->ib, q, ion->j[t],
+	    sprintf(s, "%3d %8d %8d %8d %15ld %5d %5d %15.8E %10.4E %10.4E %10.4E %10.4E %10.4E\n", 
+		    nele, t, ion->iblock[t]->ib, q,
+		    (long long)(ion->sweight[t]-1),
 		    ion->ibase[t], ion->vnl[t], ion->energy[t],
 		    ion->iblock[t]->n[q],
 		    ion->iblock[t]->total_rate[q],
@@ -9889,7 +9891,6 @@ void RateCoefficients(char *ofn, int k0, int k1, int nexc, int ncap0,
     } else {
       ei = 0;
     }
-    j0 = ion->j[ion->ground];
     printf("ipt: %d %g %g\n", ion->nele, ei-ek, eii);
     for (i = 0; i < ion->nlevels; i++) {
       vn = ion->vnl[i]/100;
@@ -10379,8 +10380,8 @@ void RateCoefficients(char *ofn, int k0, int k1, int nexc, int ncap0,
 	    te = t0;
 	    for (it = 0; it < nt; it++) {
 	      x = ra[it];
-	      x *= ion->j[ibd.d[ilo]]+1.0;
-	      x /= ion->j[iid.d[iup]]+1.0;
+	      x *= ion->sweight[ibd.d[ilo]];
+	      x /= ion->sweight[iid.d[iup]]+1.0;
 	      x *= exp(de/te);
 	      x *= 1.64156e-12*pow(te, -1.5);
 	      rc.rc[it] = x;
@@ -10411,8 +10412,8 @@ void RateCoefficients(char *ofn, int k0, int k1, int nexc, int ncap0,
 	    te = t0;
 	    for (it = 0; it < nt; it++) {
 	      x = ra[it];
-	      x *= ion->j[ibd.d[ilo]]+1.0;
-	      x /= ion->j[iid.d[iup]]+1.0;
+	      x *= ion->sweight[ibd.d[ilo]]+1.0;
+	      x /= ion->sweight[iid.d[iup]]+1.0;
 	      if (x > 0) {
 		x = exp(log(x) + de/te + log(1.64156e-12) - 1.5*log(te));
 	      }

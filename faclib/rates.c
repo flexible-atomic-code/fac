@@ -531,7 +531,7 @@ double DERate1E(double e1, double eth0, int np, void *p) {
 }
   
 int CERate(double *dir, double *inv, int iinv, 
-	   int j1, int j2, double e,
+	   float sw1, float sw2, double e,
 	   int m, double *params, int i0, int f0) {
   double a, e0, x=0.0;
 
@@ -539,16 +539,16 @@ int CERate(double *dir, double *inv, int iinv,
   if (iedist == 0) x = exp(-e0/ele_dist[0].params[0]);
   a = IntegrateRate(0, e0, e0/BornMass(), m, params, 
 		    i0, f0, RT_CE, CERate1E);
-  *dir = a/(j1 + 1.0);
+  *dir = a/sw1;
   if (iedist == 0 && _maxwell_gauss) *dir *= x;
   if (iinv) {
     if (iedist == 0) {
-      *inv = a/(j2 + 1.0);
+      *inv = a/sw2;
       if (!_maxwell_gauss && x) *inv /= x;
     } else {
       *inv = IntegrateRate(0, e0, 0.0, m, params, 
 			   i0, f0, -RT_CE, DERate1E);
-      *inv /= (j2 + 1.0);
+      *inv /= sw2;
     }
   } else {
     *inv = 0.0;
@@ -557,7 +557,7 @@ int CERate(double *dir, double *inv, int iinv,
 }
 
 int TRRate(double *dir, double *inv, int iinv,
-	   int j1, int j2, double e, float strength) {
+	   float sw1, float sw2, double e, float strength) {
   double a, b, e0;
   const double factor = 4.73313707E-2;
 
@@ -565,13 +565,13 @@ int TRRate(double *dir, double *inv, int iinv,
   a = 2.0*a*a*FINE_STRUCTURE_CONST;
   a *= strength;
   a *= RATE_AU;
-  *dir = a/(j1 + 1.0);
-  if ((*dir) < 0) printf("%10.3E %10.3E %10.3E %10.3E\n", a, e, strength, j1+1.0);
+  *dir = a/sw1;
+  if ((*dir) < 0) printf("%10.3E %10.3E %10.3E %10.3E\n", a, e, strength, sw1);
   if (iinv) {
     e0 = e*HARTREE_EV;
     b = pho_dist[ipdist].dist(e0, pho_dist[ipdist].params);
     if (b > 0) {
-      *inv = factor*b*a/(e0*e0*e0*(j2+1.0));
+      *inv = factor*b*a/(e0*e0*e0*sw2);
     } else {
       *inv = 0.0;
     }
@@ -617,7 +617,7 @@ double CIRate1E(double e, double eth, int np, void *p) {
 }
 
 int CIRate(double *dir, double *inv, int iinv, 
-	   int j1, int j2, double e,
+	   float sw1, float sw2, double e,
 	   int m, float *params, int i0, int f0) {
   const double p = 1.65156E-12; /* 0.5*(h^2/(2pi*m*eV))^{3/2} */
   double e0, a, x=0.0;
@@ -626,17 +626,17 @@ int CIRate(double *dir, double *inv, int iinv,
   if (iedist == 0) x = exp(-e0/ele_dist[0].params[0]);
   a = IntegrateRate(0, e0, e0, m, params, 
 		    i0, f0, RT_CI, CIRate1E);
-  *dir = a/(j1 + 1.0);
+  *dir = a/sw1;
   if (iedist == 0 && _maxwell_gauss) *dir *= x;
   if (iinv) {
     if (iedist == 0) {
       *inv = p*pow(ele_dist[0].params[0], -1.5)*a;
-      *inv /= (j2 + 1.0);
+      *inv /= sw2;
       if (!_maxwell_gauss && x) *inv /= x;
     } else {
       a = IntegrateRate(0, e0, e0, m, params, i0, f0,
 			-RT_CI, CIRate1E);
-      *inv = a/(j2+1.0);
+      *inv = a/sw2;
     }
   } else {
     *inv = 0.0;
@@ -820,18 +820,18 @@ double PIRateKramers(double e, double eth, int np, void *p) {
 }
  
 int RRRate(double *dir, double *inv, int iinv, 
-	   int j1, int j2, double e,
+	   float sw1, float sw2, double e,
 	   int m, double *params, int i0, int f0) {
   double e0;
 
   e0 = e*HARTREE_EV;	
   *dir = IntegrateRate(0, e0, 0.0, m, params, 
 		       i0, f0, RT_RR, RRRate1E);
-  *dir /= (j1 + 1.0);
+  *dir /= sw1;
   if (iinv) {
     *inv = IntegrateRate(1, e0, e0, m, params, 
 			 i0, f0, -RT_RR, PIRate1E);
-    *inv /= (j2 + 1.0);
+    *inv /= sw2;
   } else {
     *inv = 0.0;
   }
@@ -839,7 +839,7 @@ int RRRate(double *dir, double *inv, int iinv,
 }
 
 int AIRate(double *dir, double *inv, int iinv, 
-	   int j1, int j2, double e, float rate) {
+	   float sw1, float sw2, double e, float rate) {
   double a, e0;
 
   *dir = RATE_AU*rate;
@@ -847,7 +847,7 @@ int AIRate(double *dir, double *inv, int iinv,
     e0 = e*HARTREE_EV;
     a = ele_dist[iedist].dist(e0, ele_dist[iedist].params);
     if (a > 0.0) {
-      a *= 0.5*(j1 + 1.0) * PI*PI*rate/(e*(j2+1.0));
+      a *= 0.5*sw1 * PI*PI*rate/(e*sw2);
       a *= AREA_AU20*HARTREE_EV;
       a *= VelocityFromE(e0, 0.0);
     } else {
