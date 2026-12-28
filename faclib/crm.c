@@ -1409,6 +1409,7 @@ int SetBlocks(double ni, char *ifn) {
 	continue;
       }	
       blk.ncomplex[0].n = 0;
+      blk.nlevels = 0;
       blkp = NULL;
       nlevels = 0;
       q = -1;
@@ -1440,7 +1441,8 @@ int SetBlocks(double ni, char *ifn) {
 	  CopyNComplex(blk.ncomplex, ncomplex);
 	  blkp = ArrayAppend(blocks, &blk, InitBlockData);
 	  q = -1;
-	} else if (NewLevelBlock(i, q+1, nb, ncomplex, blk.ncomplex)) {
+	} else if ((blk.nlevels > 0 && blk.nlevels == nlevels) ||
+		   NewLevelBlock(i, q+1, nb, ncomplex, blk.ncomplex)) {
 	  if (blkp) {
 	    if (blkp->nlevels > nlevels) {
 	      blkp->n = (double *) ReallocNew(blkp->n, 
@@ -7919,7 +7921,8 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
       FFLUSH(f);
     } else {
       if (a) {
-	sprintf(s, "# %3d %8d\n", ion->nele, ion->nlevels);
+	sprintf(s, "# %3d %6d %6d %6d %15.8E\n",
+		ion->nele, ion->nlevels, ion->ground, ion->iground, ion->nt);
 	FWRITE(s, 1, strlen(s), f);
       }
       for (t = 0; t < ion->nlevels; t++) {	
@@ -7953,11 +7956,11 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
 		    nele, t, ion->iblock[t]->ib, q,
 		    (long long)(ion->sweight[t]-1),
 		    ion->ibase[t], ion->vnl[t], ion->energy[t],
-		    ion->iblock[t]->n[q],
-		    ion->iblock[t]->total_rate[q],
-		    ion->iblock[t]->r[q],
-		    ion->iblock[t]->rc0[q],
-		    ion->iblock[t]->rc1[q]);
+		    ClampDouble(ion->iblock[t]->n[q],1e-99,1e99),
+		    ClampDouble(ion->iblock[t]->total_rate[q],1e-99,1e99),
+		    ClampDouble(ion->iblock[t]->r[q],1e-99,1e99),
+		    ClampDouble(ion->iblock[t]->rc0[q],1e-99,1e99),
+		    ClampDouble(ion->iblock[t]->rc1[q],1e-99,1e99));
 	    FWRITE(s, 1, strlen(s), f);
 	  }
 	}

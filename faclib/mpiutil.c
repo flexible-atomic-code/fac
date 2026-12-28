@@ -959,3 +959,15 @@ double CoefRFD(int m, double f, double g) {
   r *= b;
   return r;
 }
+
+double ClampDouble(double x, double x0, double x1) {
+  if (x < x0) x = x0;
+  if (x > x1) x = x1;
+  return x;
+}
+
+int ClampInt(int x, int x0, int x1) {
+  if (x < x0) x = x0;
+  if (x > x1) x = x1;
+  return x;
+}
