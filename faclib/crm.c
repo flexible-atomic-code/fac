@@ -1743,18 +1743,10 @@ int TransitionType(NCOMPLEX *ic, NCOMPLEX *fc) {
   for (i = 0; i < 1024; i++) {
     k = n1[i] - n2[i];
     if (k == 0) continue;
-    else {
-      if (k == -1) {
-	if (k2) return -1;
-	k2 = i;
-      }
-      else if (k == 1) {
-	if (k1) return -1;
-	k1 = i;
-      }
-      else {
-	return -1;
-      }
+    else if (k < 0) {
+      k2 = i;
+    } else {
+      k1 = i;
     }
   }
 
@@ -1769,6 +1761,7 @@ int TransitionType(NCOMPLEX *ic, NCOMPLEX *fc) {
   } else {
     return k1*100+k2;
   }
+
   return 0;
 }
 
@@ -1993,6 +1986,8 @@ int InitBlocks(void) {
 	  int type = TransitionType(blk1->ncomplex, blk2->ncomplex);
 	  int nlo = type%100;
 	  int nup = (type/100)%100;
+	  if (nlo <= 0) nlo = 1;
+	  if (nup < nlo) nup = nlo;
 	  double efs = (_starkefs*0.25*zt*zt/(nup*nup*nup))*(za*za);
 	  double rde = Max(efs, de);
 	  double rij = sqrt(fij*1.5*_starkrij*(ion->sweight[r->i])/rde);
@@ -2030,9 +2025,6 @@ int InitBlocks(void) {
 #pragma omp atomic
 	    blk2->rc1[kf] += rup;
 	  }
-	  //if (r->i == 1 && r->f == 0) {
-	  //  printf("ri: %d %d %g %g %g %g %g %g %g %g %g %g %g\n", r->f, nup, zt, a, b, rij, de, rdne, rdn, ri0, ri1, blk1->rc1[j], blk1->rc2[j]);	    
-	  //}
 	}
       }
     }
@@ -5293,8 +5285,10 @@ int SpecTable(char *fn, int rrc, double strength_threshold) {
 		wi0 = malloc(sizeof(double)*_starknp);
 		we0 = r.trate;
 		for (ip = 0; ip < _starknp; ip++) {
-		  wi0[ip] = iblk->rc2[(ion->ilev[rt->i]*_starknp+ip)];
-		  wi0[ip] += fblk->rc2[(ion->ilev[rt->f]*_starknp+ip)];
+		  int ix0 = (ion->ilev[rt->i]*_starknp+ip);
+		  int ix1 = (ion->ilev[rt->f]*_starknp+ip);
+		  wi0[ip] = iblk->rc2[ix0];
+		  wi0[ip] += fblk->rc2[ix1];
 		  wi0[ip] *= WCOEF;
 		}
 		if (n2 > n1) {
@@ -5307,9 +5301,6 @@ int SpecTable(char *fn, int rrc, double strength_threshold) {
 		}
 		r.wstk = CalcStarkQC(&we0, wi0, _stark_wd, ion->nele);
 		r.wimp = we0;
-		//if (r.upper == 1 && r.lower == 0) {
-		//  printf("ws: %g %g %g %g %g %g %g\n", r.trate, wi0[0], _stark_wd, r.wimp, r.wstk, iblk->rc1[ion->ilev[rt->i]],fblk->rc1[ion->ilev[rt->f]]);
-		//}
 		free(wi0);
 	      } else {
 		r.trate = 0.0;
