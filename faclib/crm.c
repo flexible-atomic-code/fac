@@ -1744,7 +1744,9 @@ int TransitionType(NCOMPLEX *ic, NCOMPLEX *fc) {
     k = n1[i] - n2[i];
     if (k == 0) continue;
     else if (k < 0) {
-      k2 = i;
+      if (k2 == 0) {
+	k2 = i;
+      }
     } else {
       k1 = i;
     }
