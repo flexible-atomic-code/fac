@@ -2254,7 +2254,7 @@ class FLEV:
         self.ib = b0['IBASE']
         self.ibk = b0['ibk']
         self.p = b0['P']
-        self.j = int(b0['2J'])
+        self.j = int32(b0['2J'])
         self.wj = b0['2J']+1
         #self.c = np.array([x.decode() for x in b0['ncomplex']])
         self.c = b0['ncomplex']
