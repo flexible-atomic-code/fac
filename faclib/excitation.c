@@ -2347,8 +2347,8 @@ int CollisionStrengthUTA(double *qkt, double *params,
 	ibe0 = rr->bethe;
 	wb = lev1->mixing[t]*lev1->mixing[t];
 	wb *= lev2->mixing[q]*lev2->mixing[q];
-	wb *= (j+1.0)/fabs(cfg->sweight);
-	wb *= (jf+1.0)/fabs(cfgf->sweight);
+	wb *= (j+1.0)/ConfigSW(cfg);
+	wb *= (jf+1.0)/ConfigSW(cfg);
 	if (wb > wm) {
 	  wm = wb;
 	  type = ty;
@@ -2365,6 +2365,9 @@ int CollisionStrengthUTA(double *qkt, double *params,
     type = CollisionStrengthUTA0(qkc, e, &be0,
 				 lev1->iham, lev2->iham,
 				 lev1->pb, lev2->pb, p1, p2);
+    //cfg = GetConfigFromGroup(lev1->iham, lev1->pb);
+    //cfgf = GetConfigFromGroup(lev2->iham, lev2->pb);
+    //wb = fabs(cfg->sweight)*fabs(cfgf->sweight);
     wb = GetFloatFromInt(&lev1->ilev)*GetFloatFromInt(&lev2->ilev);
     for (ie = 0; ie < n_egrid1; ie++) {
       qkc[ie] *= wb;
@@ -2398,6 +2401,8 @@ int CollisionStrengthUTA(double *qkt, double *params,
       }
       wb = lev1->mixing[t]*lev1->mixing[t];
       wb *= (j+1.0)*GetFloatFromInt(&lev2->ilev);
+      //cfgf = GetConfigFromGroup(lev2->iham, lev2->pb);
+      //wb *= (j+1.0)*fabs(cfgf->sweight);
       if (wb > wm) {
 	type = ty;
 	wm = wb;
@@ -2435,6 +2440,8 @@ int CollisionStrengthUTA(double *qkt, double *params,
       }
       wb = lev2->mixing[t]*lev2->mixing[t];
       wb *= (j+1.0)*GetFloatFromInt(&lev1->ilev);
+      //cfgf = GetConfigFromGroup(lev1->iham, lev1->pb);
+      //wb *= (j+1.0)*fabs(cfgf->sweight);
       if (wb > wm) {
 	type = ty;
 	wm = wb;
@@ -2471,7 +2478,7 @@ int CollisionStrengthUTA(double *qkt, double *params,
       ty = rr->nsub;
       ibe0 = rr->bethe;
       wb = lev1->mixing[t]*lev1->mixing[t];
-      wb *= (j+1.0)/fabs(cfg->sweight);      
+      wb *= (j+1.0)/ConfigSW(cfg);
       if (wb > wm) {
 	type = ty;
 	wm = wb;
@@ -2508,7 +2515,7 @@ int CollisionStrengthUTA(double *qkt, double *params,
       ty = rr->nsub;
       ibe0 = rr->bethe;
       wb = lev2->mixing[t]*lev2->mixing[t];
-      wb *= (j+1.0)/fabs(cfg->sweight);
+      wb *= (j+1.0)/ConfigSW(cfg);
       if (wb > wm) {
 	type = ty;
 	wm = wb;

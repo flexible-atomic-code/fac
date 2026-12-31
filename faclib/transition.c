@@ -486,8 +486,8 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
 	  }
 	  u = iuu*_nuf0 + iuf;
 	  rr = &_ff_utr[u];
-	  wb = (j+1.0)/fabs(cfg->sweight);
-	  wb *= (jf+1.0)/fabs(cfgf->sweight);
+	  wb = (j+1.0)/ConfigSW(cfg);
+	  wb *= (jf+1.0)/ConfigSW(cfgf);
 	  wb *= w1*w2;
 	  si = rr->strength;
 	  if (rr->mean <= 0.0) continue;
@@ -518,6 +518,9 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
   if (lev1->n_basis == 0 && lev2->n_basis == 0) {
     k = TRMultipoleUTA0(strength, rx, m, lev1->iham, lev2->iham,
 			lev1->pb, lev2->pb, te, p1, p2, ks, pk0, pk1);
+    //cfg = GetConfiFromGroup(lev1->iham, lev1->pb);
+    //cfgf = GetConfigFromGroup(lev2->iham, lev2->pb);
+    //wb = fabs(cfg->sweight)*fabs(cfgf->sweight);
     wb = GetFloatFromInt(&lev1->ilev)*GetFloatFromInt(&lev2->ilev);
     if (m0 != 0) {
       *strength *= sqrt(wb);
@@ -558,6 +561,8 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       }
       if (k == 0) continue;
       wb = (j+1.0)*GetFloatFromInt(&lev2->ilev);
+      //cfgf = GetGroupFromConfig(lev2->iham, lev2->pb);
+      //wb = (j+1.0)*fabs(cfgf->sweight);
       wb *= lev1->mixing[t]*lev1->mixing[t];
       if (wb > wm) {
 	wm = wb;
@@ -612,6 +617,8 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       }
       if (k == 0) continue;
       wb = (j+1.0)*GetFloatFromInt(&lev1->ilev);
+      //cfgf = GetConfigFromGroup(lev1->iham, lev1->pb);
+      //wb = (j+1.0)*fabs(cfgf->sweight);
       wb *= lev2->mixing[t]*lev2->mixing[t];
       if (wb > wm) {
 	wm = wb;
@@ -673,7 +680,7 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       } else {
 	si *= te/rr->mean;
       }
-      wb = (j+1.0)/fabs(cfg->sweight);
+      wb = (j+1.0)/ConfigSW(cfg);
       wb *= lev1->mixing[t]*lev1->mixing[t];
       if (wb > wm) {
 	wm = wb;
@@ -735,7 +742,7 @@ int TRMultipoleUTA(double *strength, TR_EXTRA *rx,
       } else {
 	si *= te/rr->mean;
       }
-      wb = (j+1.0)/fabs(cfg->sweight);
+      wb = (j+1.0)/ConfigSW(cfg);
       wb *= lev2->mixing[t]*lev2->mixing[t];
       if (wb > wm) {
 	wm = wb;

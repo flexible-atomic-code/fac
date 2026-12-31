@@ -654,10 +654,16 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, ni2=0, ni3=0, km=7):
     if nd > na:
         nd = na
 
-    if ni2 == 0:
-        ni2 = ni
-    if ni3 == 0:
-        ni3 = 2
+    if z > 18 and k == z:
+        if ni2 == 0:
+            ni2 = -1
+        if ni3 == 0:
+            ni3 = -1
+    else:
+        if ni2 == 0:
+            ni2 = ni
+        if ni3 == 0:
+            ni3 = 2
         
     if km < 0:
         r = {}
@@ -690,11 +696,11 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, ni2=0, ni3=0, km=7):
         b = rfac.nlqs(a)
         for c in r1e(b, nmin=1+nv-ni):
             cib.append(c)
-    if k > 1:
+    if k > 1 and ni2 > 0:
         for a in cib:
             for b in r1e(a, nmin=1+nv-ni2):
                 ci2.append(b)
-    if k > 2:
+    if k > 2 and ni3 > 0:
         for a in ci2:
             for b in r1e(a, nmin=1+nv-ni3):
                 ci3.append(b)
@@ -789,7 +795,7 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, ni2=0, ni3=0, km=7):
     r = {}
     for i in range(len(cr)):
         nas = 1
-        naw = 1
+        naw = 1.0
         nac = 1
         naq = 0
         for x in ns[i]:
@@ -797,8 +803,9 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, ni2=0, ni3=0, km=7):
             if x[1] >= 0:
                 nas *= rfac.nsts(2*x[1],0,x[2])
                 nac *= rfac.nstc(2*x[1],x[2])
-                if x[1] <= 1 and x[0] <= 2:
-                    naw *= rfac.nstc(2*x[1],x[2])
+                naw *= rfac.nstw(2*x[1],-1,x[2])
+            else:
+                naw *= rfac.nstw(-1,-1,x[2],n=min(x[0],km+1))
         if naq != k:
             print('#electrons dose not match: %d %d %s'%(k,naq,cr[i]))
             continue
@@ -813,18 +820,14 @@ def cs(z, k, nd=0, nm=0, na=0, ni=0, ni2=0, ni3=0, km=7):
     
     r1 = {}
     ig = 0
-    tas = 0
-    taw = 0
-    tac = 0
-    tag = 0
     for key,v in r.items():
         gn = 'g%d'%ig
         ig += 1
-        tas += v[-1][2]
-        tac += v[-1][4]
-        tag += v[-1][6]
-        taw += v[-1][8]
-        v.append((key,0,tas,0,tac,0,tag,0,taw))
+        tas = v[-1][2]
+        tac = v[-1][4]
+        tag = v[-1][6]
+        taw = v[-1][8]
+        v.append((key,tas,tas,tac,tac,tag,tag,taw,taw))
         r1[gn] = v
         
     return r1
@@ -833,8 +836,8 @@ def pcs(r, fn):
     with open(fn, 'w') as f:
         for k in r.keys():
             v = r[k]
-            for i in range(len(v)-1):
-                s = '%6s, %24s, %48s, %5d, %5d, %5d, %5d, %5d, %5d, %5d, %5d'%((k, v[-1][0])+v[i])
+            for i in range(len(v)):
+                s = '%6s, %24s, %48s, %5d, %5d, %5d, %5d, %5d, %5d, %15.8E, %15.8E'%((k, v[-1][0])+v[i])
                 f.write(s+'\n')
                                 
 # reinitialize FAC

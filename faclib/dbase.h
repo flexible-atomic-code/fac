@@ -842,7 +842,10 @@ int FindNRShells(int nele, EN_RECORD *r, int nm, short *nqc, short *nqs);
 int LoadGroupMod(char *fn, int z, GROUPMOD *d);
 void IonizedMatch(char *fn0, char *fn1, int ib, int nbm);
 void SaveFloatToInt(float d, int *a);
-float GetFloatFromInt(int *a);
+double GetFloatFromInt(int *a);
+void Format2J(float sw, char *s);
+int SkipInvalid();
+void SetSkipInvalid(int m);
 
 #endif
 

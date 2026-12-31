@@ -249,7 +249,7 @@ def nqs(r):
     return cfgnr(a)
 
 def nstw(k, j, q, n=0):
-    if j > 0:
+    if j >= 0:
         return fac.ShellDegeneracy(j+1, q)
     if k >= 0:
         return fac.ShellDegeneracy(2*(k+1), q)
@@ -574,7 +574,7 @@ def read_lev(filename):
             energy.append(float(a[2]))
             p.append(int(a[3]))
             vnl.append(int(a[4]))
-            twoj.append(int(a[5]))
+            twoj.append(float(a[5]))
             ncomplex.append(a[6])
             sname.append(a[7])
             name.append(a[8])
@@ -585,7 +585,7 @@ def read_lev(filename):
         block['ENERGY'] = np.array(energy, dtype=float)
         block['P'] = np.array(p, dtype=int)
         block['VNL'] = np.array(vnl, dtype=int)
-        block['2J'] = np.array(twoj, dtype=int)
+        block['2J'] = np.array(twoj, dtype=float)
         block['ncomplex'] = np.array(ncomplex, dtype='U32')
         block['sname'] = np.array(sname, dtype='U48')
         block['name'] = np.array(name, dtype='U128')
@@ -746,9 +746,9 @@ def read_tr(filename):
                 break
             a = line.split()
             upper_idx.append(int(a[0]))
-            upper_2j.append(int(a[1]))
+            upper_2j.append(float(a[1]))
             lower_idx.append(int(a[2]))
-            lower_2j.append(int(a[3]))
+            lower_2j.append(float(a[3]))
             delta_e.append(float(a[4]))
             if uta > 0:
                 sdev.append(float(a[5]))
@@ -763,9 +763,9 @@ def read_tr(filename):
             idx += 1
 
         block['lower_index'] = np.array(lower_idx, dtype=int)
-        block['lower_2J'] = np.array(lower_2j, dtype=int)
+        block['lower_2J'] = np.array(lower_2j, dtype=float)
         block['upper_index'] = np.array(upper_idx, dtype=int)
-        block['upper_2J'] = np.array(upper_2j, dtype=int)
+        block['upper_2J'] = np.array(upper_2j, dtype=float)
         block['Delta E'] = np.array(delta_e, dtype=float)
         block['gf'] = np.array(gf, dtype=float)
         block['rate'] = np.array(rate, dtype=float)
@@ -807,18 +807,18 @@ def read_ai(filename):
                 break
             a = line.split()
             bound_idx.append(int(a[0]))
-            bound_2j.append(int(a[1]))
+            bound_2j.append(float(a[1]))
             free_idx.append(int(a[2]))
-            free_2j.append(int(a[3]))
+            free_2j.append(float(a[3]))
             delta_e.append(float(a[4]))
             ai_rate.append(float(a[5]))
             dc_strength.append(float(a[6]))
             idx += 1
 
         block['bound_index'] = np.array(bound_idx, dtype=int)
-        block['bound_2J'] = np.array(bound_2j, dtype=int)
+        block['bound_2J'] = np.array(bound_2j, dtype=float)
         block['free_index'] = np.array(free_idx, dtype=int)
-        block['free_2J'] = np.array(free_2j, dtype=int)
+        block['free_2J'] = np.array(free_2j, dtype=float)
         block['Delta E'] = np.array(delta_e, dtype=float)
         block['AI rate'] = np.array(ai_rate, dtype=float)
         block['DC strength'] = np.array(dc_strength, dtype=float)
@@ -871,9 +871,9 @@ def read_ce(filename):
             a = lines[idx].split()
             idx += 1
             lower_idx.append(int(a[0]))
-            lower_2j.append(int(a[1]))
+            lower_2j.append(float(a[1]))
             upper_idx.append(int(a[2]))
-            upper_2j.append(int(a[3]))
+            upper_2j.append(float(a[3]))
             delta_e.append(float(a[4]))
             nsub = int(a[5])
 
@@ -920,9 +920,9 @@ def read_ce(filename):
                 crosssection_all.append(tr_xs)
 
         block['lower_index'] = np.array(lower_idx, dtype=int)
-        block['lower_2J'] = np.array(lower_2j, dtype=int)
+        block['lower_2J'] = np.array(lower_2j, dtype=float)
         block['upper_index'] = np.array(upper_idx, dtype=int)
-        block['upper_2J'] = np.array(upper_2j, dtype=int)
+        block['upper_2J'] = np.array(upper_2j, dtype=float)
         block['Delta E'] = np.array(delta_e, dtype=float)
         block['bethe'] = np.array(bethe, dtype=float)
         block['born'] = np.column_stack((born_0, born_1))
@@ -986,9 +986,9 @@ def read_ci(filename):
             a = lines[idx].split()
             idx += 1
             bound_idx.append(int(a[0]))
-            bound_2j.append(int(a[1]))
+            bound_2j.append(float(a[1]))
             free_idx.append(int(a[2]))
-            free_2j.append(int(a[3]))
+            free_2j.append(float(a[3]))
             delta_e.append(float(a[4]))
             delta_l.append(int(a[5]))
             param_line = lines[idx].split()
@@ -1006,9 +1006,9 @@ def read_ci(filename):
             crosssection_list.append(xs_row)
 
         block['bound_index'] = np.array(bound_idx, dtype=int)
-        block['bound_2J'] = np.array(bound_2j, dtype=int)
+        block['bound_2J'] = np.array(bound_2j, dtype=float)
         block['free_index'] = np.array(free_idx, dtype=int)
-        block['free_2J'] = np.array(free_2j, dtype=int)
+        block['free_2J'] = np.array(free_2j, dtype=float)
         block['Delta E'] = np.array(delta_e, dtype=float)
         block['Delta L'] = np.array(delta_l, dtype=int)
         block['parameters'] = np.array(parameters_list, dtype=float)
@@ -1137,9 +1137,9 @@ def read_rr(filename):
             a = lines[idx].split()
             idx += 1
             bound_idx.append(int(a[0]))
-            bound_2j.append(int(a[1]))
+            bound_2j.append(float(a[1]))
             free_idx.append(int(a[2]))
-            free_2j.append(int(a[3]))
+            free_2j.append(float(a[3]))
             delta_e.append(float(a[4]))
             delta_l.append(int(a[5]))
 
@@ -1165,9 +1165,9 @@ def read_rr(filename):
             gf_list.append(tr_gf)
 
         block['bound_index'] = np.array(bound_idx, dtype=int)
-        block['bound_2J'] = np.array(bound_2j, dtype=int)
+        block['bound_2J'] = np.array(bound_2j, dtype=float)
         block['free_index'] = np.array(free_idx, dtype=int)
-        block['free_2J'] = np.array(free_2j, dtype=int)
+        block['free_2J'] = np.array(free_2j, dtype=float)
         block['Delta E'] = np.array(delta_e, dtype=float)
         block['Delta L'] = np.array(delta_l, dtype=int)
         block['parameters'] = np.array(parameters_list, dtype=float)
@@ -2186,6 +2186,7 @@ class FLEV:
         self.e = r[2][w]
         self.e0 = self.e[0]
         self.j = r[3][w]
+        self.wj = r[3][w]+1.0
         self.p = r[4][w]
         self.s = np.array([x.decode() for x in r[5][w]])
         self.c = np.array([nqs(nlqs(x.replace('.',' '))).replace('a', '*').replace(' ', '.') for x in self.s])        
@@ -2253,8 +2254,8 @@ class FLEV:
         self.ib = b0['IBASE']
         self.ibk = b0['ibk']
         self.p = b0['P']
-        self.j = b0['2J']
-        self.wj = self.j+1
+        self.j = int(b0['2J'])
+        self.wj = b0['2J']+1
         #self.c = np.array([x.decode() for x in b0['ncomplex']])
         self.c = b0['ncomplex']
         self.v = b0['VNL']

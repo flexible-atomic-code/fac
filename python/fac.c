@@ -6889,7 +6889,7 @@ static PyObject *PShellDegeneracy(PyObject *self, PyObject *args) {
 
   if (!PyArg_ParseTuple(args, "ii", &g, &q)) return NULL;
 
-  return Py_BuildValue("i", ShellDegeneracy(g, q));
+  return Py_BuildValue("d", ShellDegeneracy(g, q));
 }
 
 static PyObject *PIonizedMatch(PyObject *self, PyObject *args) {

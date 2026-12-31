@@ -165,6 +165,7 @@ typedef struct _CONFIG_ {
   int iulev;
   int parity;
   int nr;
+  double sw0;
   double sweight;
   double energy;
   double delta;
@@ -267,7 +268,7 @@ typedef struct _SYMMETRY_ {
 } SYMMETRY;
 
 int GetSFACAddCfg(void);
-int ShellDegeneracy(int g, int nq);
+double ShellDegeneracy(int g, int nq);
 double ConfigDegeneracy(int n, SHELL *s);
 int          ShellsFromString(char *scfg, double *dnq, SHELL **shell);
 int          ShellsFromStringNR(char *scfg, double *dnq, SHELL **shell);
@@ -379,5 +380,6 @@ void ConfigNonRel(CONFIG_GROUP *g);
 void PrintShell(char *pref, SHELL *s);
 int EffNRN(int n);
 int GetNRKMX();
+double ConfigSW(CONFIG *c);
 
 #endif

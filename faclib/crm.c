@@ -7945,9 +7945,10 @@ int DumpRates(char *fn, int k, int m, int imax, int a) {
 	    x = ion->iblock[t]->rc1[q];
 	    FWRITE(&x, sizeof(double), 1, f);	
 	  } else {
-	    sprintf(s, "%3d %8d %8d %8d %15lld %5d %5d %15.8E %10.4E %10.4E %10.4E %10.4E %10.4E\n", 
-		    nele, t, ion->iblock[t]->ib, q,
-		    (long long)(ion->sweight[t]-1),
+	    char sj[16];
+	    Format2J(ion->sweight[t], sj);
+	    sprintf(s, "%3d %8d %8d %8d %15s %5d %5d %15.8E %10.4E %10.4E %10.4E %10.4E %10.4E\n", 
+		    nele, t, ion->iblock[t]->ib, q, sj,
 		    ion->ibase[t], ion->vnl[t], ion->energy[t],
 		    ClampDouble(ion->iblock[t]->n[q],1e-99,1e99),
 		    ClampDouble(ion->iblock[t]->total_rate[q],1e-99,1e99),
