@@ -1289,9 +1289,12 @@ int CECross(char *ifn, char *ofn, int i0, int i1,
       if ((r.lower == i0 || i0 < 0) && (r.upper == i1 || i1 < 0)) {
 	eth = mem_en_table[r.upper].energy - mem_en_table[r.lower].energy;
 	e = eth*HARTREE_EV;
-	fprintf(f2, "# %6d\t%15lld\t%6d\t%15lld\t%15.8E\t%5d\t%d\n",
-		r.lower, (long long)(mem_en_table[r.lower].sw-1),
-		r.upper, (long long)(mem_en_table[r.upper].sw-1),
+	char sj1[16], sj2[16];
+	Format2J(mem_en_table[r.lower].sw, sj1);
+	Format2J(mem_en_table[r.upper].sw, sj2);
+	fprintf(f2, "# %6d\t%15s\t%6d\t%15s\t%15.8E\t%5d\t%d\n",
+		r.lower, sj1,
+		r.upper, sj2,
 		e, negy, r.nsub);
 	be = (e + bte*HARTREE_EV)/bms;
 	for (k = 0; k < r.nsub; k++) {
@@ -1649,9 +1652,12 @@ int CEMaxwell(char *ifn, char *ofn, int i0, int i1,
       if ((r.lower == i0 || i0 < 0) && (r.upper == i1 || i1 < 0)) {
 	e = mem_en_table[r.upper].energy - mem_en_table[r.lower].energy;
 	e *= HARTREE_EV;
-	fprintf(f2, "# %6d\t%15lld\t%16d\t%15lld\t%15.8E\t%5d\t%d\n",
-		r.lower, (long long)(mem_en_table[r.lower].sw-1),
-		r.upper, (long long)(mem_en_table[r.upper].sw-1),
+	char sj1[16], sj2[16];
+	Format2J(mem_en_table[r.lower].sw, sj1);
+	Format2J(mem_en_table[r.upper].sw, sj2);
+	fprintf(f2, "# %6d\t%15s\t%16d\t%15s\t%15.8E\t%5d\t%d\n",
+		r.lower, sj1, 
+		r.upper, sj2,
 		e, nt, r.nsub);
 	for (k = 0; k < r.nsub; k++) {
 	  PrepCECrossRecord(k, &r, &h, data, fh.atom);
@@ -1961,9 +1967,12 @@ int CICross(char *ifn, char *ofn, int i0, int i1,
       if (n == 0) break;
       if ((r.b == i0 || i0 < 0) && (r.f == i1 || i1 < 0)) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "# %6d\t%15lld\t%6d\t%15lld\t%15.8E\t%5d\n",
-		r.b, (long long)(mem_en_table[r.b].sw-1),
-		r.f, (long long)(mem_en_table[r.f].sw-1),
+	char sj1[16], sj2[16];
+	Format2J(mem_en_table[r.b].sw, sj1);
+	Format2J(mem_en_table[r.f].sw, sj2);
+	fprintf(f2, "# %6d\t%15s\t%6d\t%15s\t%15.8E\t%5d\n",
+		r.b, sj1,
+		r.f, sj2,
 		e*HARTREE_EV, negy);
 	be = (e + bte)/bms;
 	for (t = 0; t < negy; t++) {
@@ -2080,9 +2089,12 @@ int CIMaxwell(char *ifn, char *ofn, int i0, int i1,
       if (n == 0) break;
       if ((r.b == i0 || i0 < 0) && (r.f == i1 || i1 < 0)) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "# %6d\t%15lld\t%6d\t%15lld\t%15.8E\t%5d\n",
-		r.b, (long long)(mem_en_table[r.b].sw-1),
-		r.f, (long long)(mem_en_table[r.f].sw-1),
+	char sj1[16], sj2[16];
+	Format2J(mem_en_table[r.b].sw, sj1);
+	Format2J(mem_en_table[r.f].sw, sj2);
+	fprintf(f2, "# %6d\t%15s\t%6d\t%15s\t%15.8E\t%5d\n",
+		r.b, sj1,
+		r.f, sj2,
 		e*HARTREE_EV, negy);
 	for (t = 0; t < negy; t++) {
 	  cs = 0.0;
@@ -2460,9 +2472,12 @@ int ICXCross(char *ifn, char *ofn, int i0, int i1,
       if (n == 0) break;
       if ((r.b == i0 || i0 < 0) && (r.f == i1 || i1 < 0)) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "# %6d\t%15lld\t%6d\t%15lld\t%15.8E\t%5d\n",
-		r.b, (long long)(mem_en_table[r.b].sw-1),
-		r.f, (long long)(mem_en_table[r.f].sw-1),
+	char sj1[16], sj2[16];
+	Format2J(mem_en_table[r.b].sw, sj1);
+	Format2J(mem_en_table[r.f].sw, sj2);
+	fprintf(f2, "# %6d\t%15s\t%6d\t%15s\t%15.8E\t%5d\n",
+		r.b, sj1,
+		r.f, sj2,
 		e*HARTREE_EV, negy);
 	for (t = 0; t < h.ne0; t++) {
 	  if (r.cx[t] <= 0) {
@@ -2624,9 +2639,12 @@ int RRCross(char *ifn, char *ofn, int i0, int i1,
       if (n == 0) break;
       if ((r.b == i0 || i0 < 0) && (r.f == i1 || i1 < 0)) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "# %6d\t%15lld\t%6d\t%15lld\t%15.8E\t%5d\n",
-		r.b, (long long)(mem_en_table[r.b].sw-1),
-		r.f, (long long)(mem_en_table[r.f].sw-1),
+	char sj1[16], sj2[16];
+	Format2J(mem_en_table[r.b].sw, sj1);
+	Format2J(mem_en_table[r.f].sw, sj2);
+	fprintf(f2, "# %6d\t%15s\t%6d\t%15s\t%15.8E\t%5d\n",
+		r.b, sj1,
+		r.f, sj2,
 		e*HARTREE_EV, negy);
 	for (t = 0; t < negy; t++) {
 	  if (mp == 0) {
@@ -2743,9 +2761,12 @@ int RRMaxwell(char *ifn, char *ofn, int i0, int i1,
       if (n == 0) break;
       if ((r.b == i0 || i0 < 0) && (r.f == i1 || i1 < 0)) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "# %6d\t%15lld\t%6d\t%15lld\t%15.8E\t%5d\n",
-		r.b, (long long)(mem_en_table[r.b].sw-1),
-		r.f, (long long)(mem_en_table[r.f].sw-1),
+	char sj1[16], sj2[16];
+	Format2J(mem_en_table[r.b].sw, sj1);
+	Format2J(mem_en_table[r.f].sw, sj2);
+	fprintf(f2, "# %6d\t%15s\t%6d\t%15s\t%15.8E\t%5d\n",
+		r.b, sj1,
+		r.f, sj2,
 		e*HARTREE_EV, negy);
 	for (t = 0; t < negy; t++) {
 	  cs = 0.0;
@@ -2868,9 +2889,12 @@ int ICXMaxwell(char *ifn, char *ofn, int i0, int i1,
       if (n == 0) break;
       if ((r.b == i0 || i0 < 0) && (r.f == i1 || i1 < 0)) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "# %6d\t%15lld\t%6d\t%15lld\t%15.8E\t%5d\n",
-		r.b, (long long)(mem_en_table[r.b].sw-1),
-		r.f, (long long)(mem_en_table[r.f].sw-1),
+	char sj1[16], sj2[16];
+	Format2J(mem_en_table[r.b].sw, sj1);
+	Format2J(mem_en_table[r.f].sw, sj2);
+	fprintf(f2, "# %6d\t%15s\t%6d\t%15s\t%15.8E\t%5d\n",
+		r.b, sj1,
+		r.f, sj2,
 		e*HARTREE_EV, negy);
 	for (t = 0; t < h.ne0; t++) {
 	  if (r.cx[t] <= 0) {

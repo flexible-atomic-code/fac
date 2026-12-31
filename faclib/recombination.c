@@ -1510,7 +1510,7 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
 	q1 = rr->f;
 	wb = lev1->mixing[t]*lev1->mixing[t];
 	wb *= lev2->mixing[q]*lev2->mixing[q];
-	wb *= (j+1.0)*(jf+1.0)/fabs(cfg->sweight*cfgf->sweight);
+	wb *= (j+1.0)*(jf+1.0)/(ConfigSW(cfg)*ConfigSW(cfgf));
 	if (wb > wm) {
 	  wm = wb;
 	  kb = k1;
@@ -1526,6 +1526,9 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
 			*eb, rq, &kb, &qb);    
     if (r < 0) return -1;
     wb = qb*GetFloatFromInt(&lev1->ilev)*GetFloatFromInt(&lev2->ilev);
+    //cfg = GetConfigFromGroup(lev2->iham, lev2->pb);
+    //cfgf = GetConfigFromGroup(lev1->iham, lev1->pb);
+    //wb = qb*fabs(cfg->sweight*cfgf->sweight);
     for (ie = 0; ie < n_egrid; ie++) {
       tq[ie] = rq[ie]*wb;    
     }
@@ -1551,6 +1554,8 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
       }
       if (r < 0) continue;
       wb = GetFloatFromInt(&lev2->ilev)*(j+1.0)*q1;
+      //cfg = GetConfigFromGroup(lev2->iham, lev2->pb);
+      //wb = fabs(cfg->sweight)*(j+1.0)*q1;
       wb *= lev1->mixing[t]*lev1->mixing[t];
       if (wb > wm) {
 	wm = wb;
@@ -1572,7 +1577,6 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
     for (ie = 0; ie < n_egrid; ie++) tq[ie] = 0.0;
     for (t = 0; t < lev2->n_basis; t++) {
       s = (STATE *) ArrayGet(&(sym->states), lev2->basis[t]);
-      cfg = GetConfig(s);
       if (kg0 != s->kgroup || kg1 != lev1->iham ||
 	  kc0 != s->kcfg || kc1 != lev1->pb) {
 	r = BoundFreeOSUTA0(m0, s->kgroup, lev1->iham, s->kcfg, lev1->pb,
@@ -1584,6 +1588,8 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
       }
       if (r < 0) continue;
       wb = GetFloatFromInt(&lev1->ilev)*(j+1.0)*q1;
+      //cfg = GetConfigFromGroup(lev1->iham, lev1->pb);
+      //wb = fabs(cfg->sweight)*(j+1.0)*q1;
       wb *= lev2->mixing[t]*lev2->mixing[t];
       if (wb > wm) {
 	wm = wb;
@@ -1610,7 +1616,7 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
       k1 = rr->b;
       q1 = rr->f;
       wb = lev1->mixing[t]*lev1->mixing[t];
-      wb *= (j+1.0)/fabs(cfg->sweight);
+      wb *= (j+1.0)/ConfigSW(cfg);
       if (wb > wm) {
 	wm = wb;
 	kb = k1;
@@ -1636,7 +1642,7 @@ int BoundFreeOSUTA(double *rqu, double *rqc, double *eb,
       k1 = rr->b;
       q1 = rr->f;
       wb = lev2->mixing[t]*lev2->mixing[t];
-      wb *= (j+1.0)/fabs(cfg->sweight);
+      wb *= (j+1.0)/ConfigSW(cfg);
       if (wb > wm) {
 	wm = wb;
 	kb = k1;
@@ -2336,8 +2342,8 @@ int AutoionizeRateUTA(double *rate, double *e, int rec, int f) {
 	    rq *= sqrt(e0/(*e));
 	    wb = lev1->mixing[t]*lev1->mixing[t];
 	    wb *= lev2->mixing[q]*lev2->mixing[q];
-	    wb *= (jf+1.0)/fabs(cf->sweight);
-	    wb *= 1.0/fabs(c->sweight);
+	    wb *= (jf+1.0)/ConfigSW(cf);
+	    wb /= ConfigSW(c);
 	    *rate += wb*rq;
 	  }
 	}
@@ -2352,6 +2358,9 @@ int AutoionizeRateUTA(double *rate, double *e, int rec, int f) {
     r = AutoionizeRateUTA0(rate, e, lev2->iham, lev1->iham,
 			   lev2->pb, lev1->pb);
     (*rate) *= GetFloatFromInt(&lev2->ilev);
+    //cf = GetConfigFromGroup(lev2->iham, lev2->pb);
+    //c = GetConfigFromGroup(lev1->iham, lev1->pb);
+    //(*rate) *= fabs(c->sweight*cf->sweight)/ConfigSW(c);
     return r;
   }
   if (_ai_uff < 0) {
@@ -2376,8 +2385,11 @@ int AutoionizeRateUTA(double *rate, double *e, int rec, int f) {
 	  kc0 = lev2->pb;
 	  kc1 = s->kcfg;
 	}
-	c = GetConfig(s);
 	wb = GetFloatFromInt(&lev2->ilev)*lev1->mixing[t]*lev1->mixing[t];
+	//c = GetConfig(s);
+	//cf = GetConfigFromGroup(lev2->iham, lev2->pb);
+	//wb = fabs(cf->sweight*c->sweight)/ConfigSW(c);
+	//wb *= lev1->mixing[t]*lev1->mixing[t]
 	*rate += wb*rq;
       }
     } else if (lev2->n_basis > 0) {
@@ -2400,8 +2412,9 @@ int AutoionizeRateUTA(double *rate, double *e, int rec, int f) {
 	  kc1 = lev1->pb;
 	}
 	if (r < 0) continue;
-	c = GetConfig(s);
 	wb = (j+1.0)*lev2->mixing[t]*lev2->mixing[t];
+	//c = GetConfigFromGroup(lev1->iham, lev1->pb);
+	//wb *= fabs(c->sweight)/ConfigSW(c);
 	*rate += wb*rq;
       }
     }
@@ -2420,6 +2433,7 @@ int AutoionizeRateUTA(double *rate, double *e, int rec, int f) {
 	  rq = _fu_uai[u];
 	  rq *= sqrt(e0/(*e));
 	  wb = lev1->mixing[t]*lev1->mixing[t];
+	  wb *= fabs(c->sweight)/ConfigSW(c);
 	  *rate += wb*rq;
 	}
       }
@@ -2437,7 +2451,7 @@ int AutoionizeRateUTA(double *rate, double *e, int rec, int f) {
 	  rq = _uf_uai[u];
 	  rq *= sqrt(e0/(*e));
 	  wb = lev2->mixing[t]*lev2->mixing[t];
-	  wb *= (j+1.0)/fabs(c->sweight);
+	  wb *= (j+1.0)/ConfigSW(c);
 	  *rate += wb*rq;
 	}
       }

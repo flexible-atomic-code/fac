@@ -112,6 +112,13 @@ static int _sfac_addcfg = 1;
 static int _uta_ncsf = 0;
 static int _nr_ncfg = 0;
 
+double ConfigSW(CONFIG *c) {
+  if (c->sw0 > 0.1) {
+    return c->sw0;
+  }
+  return fabs(c->sweight);
+}
+
 int EffNRN(int n) {
   return _nrkmx1>0?Min(n,_nrkmx1):n;
 }
@@ -220,6 +227,8 @@ void InitConfigData(void *p, int n) {
     d[i].sth = 0;
     d[i].cth = 0;
     d[i].mde = 1e31;
+    d[i].sw0 = -1.0;
+    d[i].sweight = 0.0;
   }
 }
 
@@ -244,7 +253,7 @@ double ConfigDegeneracy(int n, SHELL *s) {
   return r;
 }
 
-int ShellDegeneracy(int g, int nq) {
+double ShellDegeneracy(int g, int nq) {
   if (nq < 0 || nq > g) {
     return 0;
   }
@@ -254,7 +263,7 @@ int ShellDegeneracy(int g, int nq) {
   if (nq == 0 || nq == g) {
     return 1;
   }
-  return (int) (exp(LnFactorial(g)-LnFactorial(nq)-LnFactorial(g-nq))+0.5);
+  return exp(LnFactorial(g)-LnFactorial(nq)-LnFactorial(g-nq));
 }
 
 /* 
@@ -1037,24 +1046,71 @@ int DistributeElectronsNR(CONFIG **cfg, char *scfg, int *nqp) {
 */       
 int GetConfigOrAverageFromString(CONFIG **cfg, double **nq, char *scfg0) {
   CONFIG **dcfg, **p1;
-  double *dnq, *p2, a, b;
+  double *dnq, *p2, a, b, sw;
   char *s;
   int *isp, ncfg, *dnc;  
   int size, size_old, tmp;
-  int i, t, j, k, ns;
-  char scfg[2048];
+  int i, t, j, j1, j2, k, ns, u, cuta, iuta, mci;
+  char scfg[2048], *c;
 
-  strncpy(scfg, scfg0, 2048);
+  c = scfg0;
+  while(c && *c == ' ') c++;
+  i = 0;
+  j = 0;
+  t = strlen(c);
+  for (j = 0; j < t; j++) {
+    if (c[j] == '\n') break;
+    if (c[j] == '\0') {
+      scfg[i++] = ' ';
+    } else {
+      scfg[i++] = c[j];
+      j1 = j+1;
+      j2 = j+2;
+      if (c[j1]&&c[j2]&&isalpha(c[j1])&&(c[j2]=='+'||c[j2]=='-')) {
+	scfg[i++] = '[';
+	scfg[i++] = c[j1];
+	scfg[i++] = c[j2];
+	scfg[i++] = ']';
+	j = j2;
+      }
+    }
+  }
+  scfg[i++] = '\0';
+
+  c = scfg;
+  cuta = CurrentUTA(&iuta, &mci);
+  u = 0;
+  sw = 0.0;
+  while (*c == '*') {
+    *c = ' ';
+  }
+  while(*c) {
+    if (*c == '*' && (*(c-1) == ' ' || *(c-1) == '\t')) {
+      u = 1;
+      if (*(c+1) && isdigit(*(c+1))) {
+	sw = atof(c+1);
+      }
+      *c = '\0';
+      break;
+    }
+    if (*c == '#') {
+      *c = '\0';
+      break;
+    }
+    c++;
+  }
+
   StrTrim(scfg, '\0');
   ns = QuotedStrSplit(scfg, ' ', '[', ']');
   if (ns == 0) {
     *cfg = (CONFIG *) malloc(sizeof(CONFIG));
+    InitConfigData(*cfg, 1);
     (*cfg)->n_shells = 1;
     (*cfg)->shells = (SHELL *) malloc(sizeof(SHELL));
     PackShell((*cfg)->shells, 1, 0, 1, 0);
     return 1;
   }
-
+  
   dcfg = (CONFIG **) malloc(sizeof(CONFIG *)*ns);
   dnc = (int *) malloc(sizeof(int)*ns);
   if (nq) {
@@ -1065,6 +1121,7 @@ int GetConfigOrAverageFromString(CONFIG **cfg, double **nq, char *scfg0) {
     p2 = NULL;
   }
 
+  if (u) SetUTA(u, mci);
   s = scfg;
   isp = (int *) malloc(sizeof(int)*ns);  
   isp[0] = 0;
@@ -1084,6 +1141,7 @@ int GetConfigOrAverageFromString(CONFIG **cfg, double **nq, char *scfg0) {
       free(dcfg);
       free(dnc);
       free(isp);
+      SetUTA(iuta, mci);
       return -1;
     }
     if (dnc[t] > 1 || (*p1)->n_shells > 0) {
@@ -1099,14 +1157,16 @@ int GetConfigOrAverageFromString(CONFIG **cfg, double **nq, char *scfg0) {
   ns = t;
   if (ns == 0) {
     *cfg = (CONFIG *) malloc(sizeof(CONFIG));
+    InitConfigData(*cfg, 1);
     (*cfg)->n_shells = 1;
     (*cfg)->shells = (SHELL *) malloc(sizeof(SHELL));
     PackShell((*cfg)->shells, 1, 0, 1, 0);
     free(dcfg);
     free(dnc);
+    SetUTA(iuta, mci);
     return 1;
   }
-
+  
   if (!nq) {
     ncfg = dnc[0];
     for (i = 1; i < ns; i++) ncfg *= dnc[i];
@@ -1184,6 +1244,12 @@ int GetConfigOrAverageFromString(CONFIG **cfg, double **nq, char *scfg0) {
   if (nq) {
     free(dnq);
   }
+  if (u) {
+    for (i = 0; i < ncfg; i++) {
+      (*cfg)[i].sw0 = sw;
+    }
+  }
+  SetUTA(cuta, mci);
   return ncfg;
 }
 
@@ -1331,7 +1397,7 @@ int GetConfigFromStringNR(CONFIG **cfg, char *scfg0) {
 ** SIDE EFFECT: 
 ** NOTE:        
 */
-int GetConfigFromString(CONFIG **cfg, char *scfg) {
+int GetConfigFromString(CONFIG **cfg, char *scfg) {  
   int nc = GetConfigOrAverageFromString(cfg, NULL, scfg);
   if (nc <= 0) return 0;
   int i, j, n;
@@ -1601,7 +1667,9 @@ int Couple(CONFIG *cfg) {
     }
   }
   */
-  if (TrueUTA(cfg->shells[0].n)) {
+  outmost.sw0 = cfg->sw0;
+  inner.sw0 = cfg->sw0;
+  if (TrueUTA(cfg->shells[0].n) || cfg->sw0 > -0.1) {
     cfg->csfs = NULL;
     cfg->n_csfs = 0;
     cfg->n_electrons = 0;
@@ -2818,6 +2886,7 @@ int AddConfigToList(int k, CONFIG *cfg) {
   int n0, kl0, j0, nq0, nq1, np, klp, jp;
   int nqp, ka, m, i, n, kl, p, j, nq, dp, nsp;
   int dq, dq1, wn;
+  double wq;
   
   if (k < 0 || k >= n_groups) return -1;
   cfg->parity = 0;
@@ -2925,7 +2994,7 @@ int AddConfigToList(int k, CONFIG *cfg) {
 	      break;
 	    }
 	  }	
-	  dq = ShellDegeneracy(2*(kl0+1), nq0);
+	  dq = (int)(0.25+ShellDegeneracy(2*(kl0+1), nq0));
 	  if (nq0 <= j0+1) {
 	    dq1 = dq/2;
 	    if (nsp > 0) dq1 = dq-dq1;
@@ -2950,16 +3019,16 @@ int AddConfigToList(int k, CONFIG *cfg) {
       j0 = j;
     }
     if (cfg->shells[i].nr == 0) {
-      dq = ShellDegeneracy(j+1, nq);
-      cfg->sweight *= dq;
+      wq = ShellDegeneracy(j+1, nq);
+      cfg->sweight *= wq;
     } else if (cfg->shells[i].nr == 2) {
       if (kl >= 0) {
-	dq = ShellDegeneracy(2*(kl+1), nq);
+	wq = ShellDegeneracy(2*(kl+1), nq);
       } else {
 	wn = EffNRN(n);
-	dq = ShellDegeneracy(2*wn*wn, nq);
+	wq = ShellDegeneracy(2*wn*wn, nq);
       }
-      cfg->sweight *= dq;
+      cfg->sweight *= wq;
     }
   }
   if (i < cfg->n_shells) {
@@ -2978,7 +3047,7 @@ int AddConfigToList(int k, CONFIG *cfg) {
 	dp = nq1-nqp;
 	if (dp > 1 || (dp < 0 && nq1 < j0+1)) skip = 1;
       }
-      dq = ShellDegeneracy(2*(kl0+1), nq0);
+      dq = (int)(0.25+ShellDegeneracy(2*(kl0+1), nq0));
       if (nq0 <= j0+1) {
 	dq1 = dq/2;
 	if (nsp > 0) dq1 = dq-dq1;
@@ -3014,7 +3083,7 @@ int AddConfigToList(int k, CONFIG *cfg) {
       acfg->nr = acfg->shells[i].nr;
     }
   }
-  cfg_groups[k].gweight *= fabs(cfg->sweight);
+  cfg_groups[k].gweight *= ConfigSW(cfg);
   if (cfg_groups[k].n_cfgs == 0) {
     cfg_groups[k].n_electrons = cfg->n_electrons;
   } else if (cfg_groups[k].n_electrons != cfg->n_electrons) {
@@ -3345,9 +3414,15 @@ void ListConfig(char *fn, int n, int *kg) {
       ConstructConfigName(a, 2048, c);
       FormatConfig(s, a, g->name, kg[i], j, m, c->cth, c->mde, mde);
       if (c->n_csfs > 0) {
-	fprintf(f, "%s\n", s);
+	fprintf(f, "%s #%-1d,%-g\n", s, c->n_csfs, fabs(c->sweight));
       } else {
-	fprintf(f, "%s *\n", s);
+	if (c->sw0 > 0) {
+	  char sj[16];
+	  Format2J(c->sw0+1, sj);
+	  fprintf(f, "%s *%-1s #0,%-g\n", s, sj, fabs(c->sweight));
+	} else {
+	  fprintf(f, "%s * #0,%-g\n", s, fabs(c->sweight));
+	}
       }
       m++;
     }
@@ -3359,9 +3434,8 @@ void ListConfig(char *fn, int n, int *kg) {
 int ReadConfig(char *fn, char *c0) {
   FILE *f;
   char buf[1024];
-  char cbuf[1024];
   CONFIG *cfg;
-  int t, j, ncfg, iuta, cuta, mci, u;
+  int t, i, j, ncfg, ns;
   
   if (fn == NULL) return -1;
   f = fopen(fn, "r");
@@ -3369,46 +3443,40 @@ int ReadConfig(char *fn, char *c0) {
     printf("cannot open file %s\n", fn);
     return -1;
   }
-  cuta = CurrentUTA(&iuta, &mci);
+
   while (1) {
     char *p = fgets(buf, 1024, f);
     if (p == NULL) break;
-    p[32] = '\0';
+    ns = StrSplit(p, ' ');
+    if (ns < 7) continue;
     char *s = p;
     while(s && *s == ' ') s++;
-    u = 0;
-    if (s) {
+    if (s && *s) {
       if (c0 != NULL && strcmp(c0, s)) continue;
       int t = GroupIndex(s);
       if (t < 0) return -1;
-      char *c = &p[89];
-      int i = 0;      
-      while (c) {
-	if (*c == '*') {
-	  u = 1;
-	  break;
-	}
+      char *c = s;
+      for (i = 0; i < 7; i++) {
+	while(*c) c++;
+	c++;
+      }
+      while (c && *c == ' ') c++;
+      s = c;
+      while (1) {
 	if (*c == '\n') {
+	  *c = '\0';
 	  break;
 	}
-	cbuf[i++] = *c;
-	if (c[1] && c[2] && isalpha(c[1]) && (c[2] == '+' || c[2] == '-')) {
-	  cbuf[i++] = '[';
-	  cbuf[i++] = c[1];
-	  cbuf[i++] = c[2];
-	  cbuf[i++] = ']';
-	  c += 2;
+	if (*c == '\0') {
+	  *c = ' ';
 	}
 	c++;
       }
-      cbuf[i] = '\0';
-      SetUTA(u, mci);
-      ncfg = GetConfigFromString(&cfg, cbuf);      
+      ncfg = GetConfigFromString(&cfg, s);      
       for (j = 0; j < ncfg; j++) {
 	if (Couple(cfg+j) < 0) return -1;
 	if (AddConfigToList(t, cfg+j) < 0) return -1;
       }
-      SetUTA(iuta, mci);
       if (ncfg > 0) free(cfg);
     }
   }
@@ -3481,7 +3549,7 @@ int GetAverageConfig(int ng, int *kg, int ic, double *weight, int wm,
 	c = &(cfg_groups[kg[i]].cfg_list);
 	for (t = 0; t < cfg_groups[kg[i]].n_cfgs; t++) {
 	  cfg = (CONFIG *) ArrayGet(c, t);
-	  acfg->weight[i] += fabs(cfg->sweight);
+	  acfg->weight[i] += ConfigSW(cfg);
 	}	    
       }
     }

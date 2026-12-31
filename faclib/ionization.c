@@ -1095,7 +1095,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
 	r = rr->kl;
 	wb = lev1->mixing[t]*lev1->mixing[t];
 	wb *= lev2->mixing[q]*lev2->mixing[q];
-	wb *= (j+1.0)*(jf+1.0)/fabs(c->sweight*cf->sweight);
+	wb *= (j+1.0)*(jf+1.0)/(ConfigSW(c)*ConfigSW(cf));
 	if (wb > wm) {
 	  klb = r;
 	  wm = wb;
@@ -1113,6 +1113,9 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
 			   lev2->iham, lev1->iham,
 			   lev2->pb, lev1->pb, &qb);
     if (r < 0) return r;
+    //c = GetConfigFromGroup(lev2->iham, lev2->pb);
+    //cf = GetConfigFromGroup(lev1->iham, lev1->pb);
+    //wb = qb*fabs(c->sweight*cf->sweight);
     wb = qb*GetFloatFromInt(&lev1->ilev)*GetFloatFromInt(&lev2->ilev);
     for (ie = 0; ie < n_usr; ie++) {
       qku[ie] *= wb;
@@ -1146,6 +1149,8 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
       if (r < 0) continue;
       wb = lev1->mixing[t]*lev1->mixing[t];
       wb *= (j+1.0)*GetFloatFromInt(&lev2->ilev)*qb;
+      //c = GetConfigFromGroup(lev2->iham, lev2->pb);
+      //wb *= (j+1.0)*fabs(c->sweight)*qb;
       if (wb > wm) {
 	klb = r;
 	wm = wb;
@@ -1180,9 +1185,10 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
 	kc1 = lev1->pb;
       }
       if (r < 0) continue;
-      c = GetConfig(s);
-      wb = lev2->mixing[t]*lev2->mixing[t];
+      c = GetConfigFromGroup(lev1->iham, lev1->pb);
       wb *= GetFloatFromInt(&lev1->ilev)*(j+1.0)*qb;
+      //wb = lev2->mixing[t]*lev2->mixing[t];
+      //wb *= fabs(c->sweight)*(j+1.0)*qb;
       if (wb > wm) {
 	klb = r;
 	wm = wb;
@@ -1210,7 +1216,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
       if (rr->strength == NULL) continue;
       r = rr->kl;
       wb = lev1->mixing[t]*lev1->mixing[t];
-      wb *= (j+1.0)/fabs(c->sweight);
+      wb *= (j+1.0)/ConfigSW(c);
       if (wb > wm) {
 	klb = r;
 	wm = wb;
@@ -1238,7 +1244,7 @@ int IonizeStrengthUTA(double *qku, double *qkc, double *te,
       if (rr->strength == NULL) continue;
       r = rr->kl;
       wb = lev2->mixing[t]*lev2->mixing[t];
-      wb *= (j+1.0)/fabs(c->sweight);
+      wb *= (j+1.0)/ConfigSW(c);
       if (wb > wm) {
 	wm = wb;
 	klb = r;

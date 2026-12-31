@@ -109,6 +109,7 @@ static char _groupmod_file[1024] = "";
 static int _restart = 0;
 static int _print_empty = 0;
 static int _print_header = 0;
+static int _skip_invalid = 0;
 
 #define _WSF0(sv, f) do{				\
     n = FWRITE(&(sv), sizeof(sv), 1, f);		\
@@ -132,6 +133,30 @@ static int _print_header = 0;
 #define WSF1(sv, s, k) _WSF1(sv, s, k, f)
 #define RSF0(sv) _RSF0(sv, f)
 #define RSF1(sv, s, k) _RSF1(sv, s, k, f)
+
+int SkipInvalid() {
+  return _skip_invalid;
+}
+
+void SetSkipInvalid(int m) {
+  _skip_invalid = m;
+}
+
+void Format2J(float sw, char *s) {
+  double smx = 9.9999E14;
+  long long iw;
+  sw -= 1;
+  if (sw <= smx) {
+    iw = (long long)(sw);
+    sprintf(s, "%-15lld", iw);
+  } else {
+    double x = log10(sw);
+    int k = (int)x;
+    x -= k;
+    x = pow(10, x);
+    sprintf(s, "%-12.10fE%02d", x, k);
+  }
+}
 
 int SkipBlock(int t) {
   if (!_restart) return 0;
@@ -2042,6 +2067,11 @@ int WriteTRRecord(TFILE *f, TR_RECORD *r, TR_EXTRA *rx, int utr) {
   if (1.0 == 1.0 + (double)(r->strength)) {
     return 0;
   }
+  if (isnan(r->strength) || isinf(r->strength)) {
+    MPrintf(-1, "WriteTRRecord invalid strength: %d %d %g\n",
+	    r->lower, r->upper, r->strength);
+    if (_skip_invalid) return 0;
+  }
   
 #pragma omp atomic
   tr_header.ntransitions += 1;
@@ -2062,11 +2092,6 @@ int WriteTRRecord(TFILE *f, TR_RECORD *r, TR_EXTRA *rx, int utr) {
 		  sizeof(rx->sci));
   }
 #endif
-
-  if (isnan(r->strength) || isinf(r->strength)) {
-    MPrintf(-1, "WriteTRRecord invalid strength: %d %d %g\n",
-	    r->lower, r->upper, r->strength);
-  }
 
   WSF0(r->lower);
   WSF0(r->upper);
@@ -2091,6 +2116,14 @@ int WriteTRRecord(TFILE *f, TR_RECORD *r, TR_EXTRA *rx, int utr) {
 int WriteTRFRecord(TFILE *f, TRF_RECORD *r) {
   int n, i, m = 0;
 
+  for (i = 0; i < 2*abs(trf_header.multipole)+1; i++) {
+    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
+      MPrintf(-1, "WriteTRFRecord invalid strength: %d %d %d %g\n",
+	      r->lower, r->upper, i, r->strength[i]);    
+      if (_skip_invalid) return 0;
+    }
+  }
+  
 #pragma omp atomic
   trf_header.ntransitions += 1;
   
@@ -2100,12 +2133,7 @@ int WriteTRFRecord(TFILE *f, TRF_RECORD *r) {
 		sizeof(r->upper)+
 		sizeof(float)*(2*abs(trf_header.multipole)+1));
 #endif
-  for (i = 0; i < 2*abs(trf_header.multipole)+1; i++) {
-    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
-      MPrintf(-1, "WriteTRFRecord invalid strength: %d %d %d %g\n",
-	      r->lower, r->upper, i, r->strength[i]);
-    }
-  }
+  
   WSF0(r->lower);
   WSF0(r->upper);
   WSF1(r->strength, sizeof(float), 2*abs(trf_header.multipole)+1);
@@ -2120,8 +2148,21 @@ int WriteCERecord(TFILE *f, CE_RECORD *r) {
   int n, i;
   int m0, m = 0;
     
-#pragma omp atomic
-  ce_header.ntransitions += 1;
+  if (isnan(r->bethe) || isinf(r->bethe)) {
+    MPrintf(-1, "WriteCERecord invalid bethe: %d %d %g %g %g\n",
+	    r->lower, r->upper, r->bethe, r->born[0], r->born[1]);
+    if (_skip_invalid) return 0;
+  }
+  if (isnan(r->born[0]) || isinf(r->born[0])) {
+    MPrintf(-1, "WriteCERecord invalid born0: %d %d %g %g %g\n",
+	    r->lower, r->upper, r->bethe, r->born[0], r->born[1]);
+    if (_skip_invalid) return 0;
+  }
+  if (isnan(r->born[1]) || isinf(r->born[1])) {
+    MPrintf(-1, "WriteCERecord invalid born1: %d %d %g %g %g\n",
+	    r->lower, r->upper, r->bethe, r->born[0], r->born[1]);
+    if (_skip_invalid) return 0;
+  }
   
   if (ce_header.msub) {
     m0 = r->nsub;
@@ -2130,6 +2171,27 @@ int WriteCERecord(TFILE *f, CE_RECORD *r) {
   } else m0 = 0;
   
   int m1 = ce_header.n_usr*r->nsub;
+  
+  if (m0) {
+    for (i = 0; i < m0; i++) {
+      if (isnan(r->params[i]) || isinf(r->params[i])) {
+	MPrintf(-1, "WriteCERecord invalid param: %d %d %d %g\n",
+		r->lower, r->upper, i, r->params[i]);
+	if (_skip_invalid) return 0;
+      }
+    }
+  }
+  for (i = 0; i < m1; i++) {
+    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
+      MPrintf(-1, "WriteCERecord invalid strength: %d %d %d %g\n",
+	      r->lower, r->upper, i, r->strength[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
+  
+#pragma omp atomic
+  ce_header.ntransitions += 1;
+  
   
 #ifdef USEBF
   BFileCheckBuf(f,		
@@ -2142,35 +2204,11 @@ int WriteCERecord(TFILE *f, CE_RECORD *r) {
   WSF0(r->lower);
   WSF0(r->upper);
   WSF0(r->nsub);
-  if (isnan(r->bethe) || isinf(r->bethe)) {
-    MPrintf(-1, "WriteCERecord invalid bethe: %d %d %g %g %g\n",
-	    r->lower, r->upper, r->bethe, r->born[0], r->born[1]);
-  }
   WSF0(r->bethe);
-  if (isnan(r->born[0]) || isinf(r->born[0])) {
-    MPrintf(-1, "WriteCERecord invalid born0: %d %d %g %g %g\n",
-	    r->lower, r->upper, r->bethe, r->born[0], r->born[1]);
-  }
-  if (isnan(r->born[1]) || isinf(r->born[1])) {
-    MPrintf(-1, "WriteCERecord invalid born1: %d %d %g %g %g\n",
-	    r->lower, r->upper, r->bethe, r->born[0], r->born[1]);
-  }    
   WSF1(r->born, sizeof(float), 2);
 
   if (m0) {
-    for (i = 0; i < m0; i++) {
-      if (isnan(r->params[i]) || isinf(r->params[i])) {
-	MPrintf(-1, "WriteCERecord invalid param: %d %d %d %g\n",
-		r->lower, r->upper, i, r->params[i]);
-      }
-    }    
     WSF1(r->params, sizeof(float), m0);
-  }
-  for (i = 0; i < m1; i++) {
-    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
-      MPrintf(-1, "WriteCERecord invalid strength: %d %d %d %g\n",
-	      r->lower, r->upper, i, r->strength[i]);
-    }
   }
   WSF1(r->strength, sizeof(float), m1);
 
@@ -2184,10 +2222,32 @@ int WriteCEFRecord(TFILE *f, CEF_RECORD *r) {
   int n, i;
   int m0, m = 0;
 
+  if (isnan(r->bethe) || isinf(r->bethe)) {
+    MPrintf(-1, "WriteCEFRecord invalid bethe: %d %d %g\n",
+	    r->lower, r->upper, r->bethe);
+    if (_skip_invalid) return 0;
+  }
+  if (isnan(r->born[0]) || isinf(r->born[0])) {
+    MPrintf(-1, "WriteCEFRecord invalid born0: %d %d %g\n",
+	    r->lower, r->upper, r->born[0]);
+    if (_skip_invalid) return 0;
+  }
+  if (isnan(r->born[1]) || isinf(r->born[1])) {
+    MPrintf(-1, "WriteCEFRecord invalid born1: %d %d %g\n",
+	    r->lower, r->upper, r->born[1]);
+    if (_skip_invalid) return 0;
+  }
+  m0 = cef_header.n_egrid;  
+  for (i = 0; i < m0; i++) {
+    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
+      MPrintf(-1, "WriteCEFRecord invalid strength: %d %d %d %g\n",
+	      r->lower, r->upper, i, r->strength[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
 #pragma omp atomic
   cef_header.ntransitions += 1;
   
-  m0 = cef_header.n_egrid;
 #ifdef USEBF
   BFileCheckBuf(f,		
 		sizeof(r->lower)+
@@ -2197,26 +2257,8 @@ int WriteCEFRecord(TFILE *f, CEF_RECORD *r) {
 #endif
   WSF0(r->lower);
   WSF0(r->upper);
-  if (isnan(r->bethe) || isinf(r->bethe)) {
-    MPrintf(-1, "WriteCEFRecord invalid bethe: %d %d %g\n",
-	    r->lower, r->upper, r->bethe);
-  }
   WSF0(r->bethe);
-  if (isnan(r->born[0]) || isinf(r->born[0])) {
-    MPrintf(-1, "WriteCEFRecord invalid born0: %d %d %g\n",
-	    r->lower, r->upper, r->born[0]);
-  }
-  if (isnan(r->born[1]) || isinf(r->born[1])) {
-    MPrintf(-1, "WriteCEFRecord invalid born1: %d %d %g\n",
-	    r->lower, r->upper, r->born[1]);
-  }
   WSF1(r->born, sizeof(float), 2);
-  for (i = 0; i < m0; i++) {
-    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
-      MPrintf(-1, "WriteCEFRecord invalid strength: %d %d %d %g\n",
-	      r->lower, r->upper, i, r->strength[i]);
-    }
-  }
   WSF1(r->strength, sizeof(float), m0);
   
 #pragma omp atomic
@@ -2229,11 +2271,32 @@ int WriteCEMFRecord(TFILE *f, CEMF_RECORD *r) {
   int n, i;
   int m0, m = 0;
 
+  m0 = cemf_header.n_thetagrid * cemf_header.n_phigrid;
+  int m1 = cemf_header.n_egrid * m0;
+  for (i = 0; i < m0; i++) {
+    if (isnan(r->bethe[i]) || isinf(r->bethe[i])) {
+      MPrintf(-1, "WriteCEMFRecord invalid bethe: %d %d %d %g\n",
+	      r->lower, r->upper, i, r->bethe[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
+  for (i = 0; i <= m0; i++) {
+    if (isnan(r->born[i]) || isinf(r->born[i])) {
+      MPrintf(-1, "WriteCEMFRecord invalid strength: %d %d %d %g\n",
+	      r->lower, r->upper, i, r->born[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
+  for (i = 0; i < m1; i++) {
+    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
+      MPrintf(-1, "WriteCEFRecord invalid strength: %d %d %d %g\n",
+	      r->lower, r->upper, i, r->strength[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
 #pragma omp atomic
   cemf_header.ntransitions += 1;
   
-  m0 = cemf_header.n_thetagrid * cemf_header.n_phigrid;
-  int m1 = cemf_header.n_egrid * m0;
 #ifdef USEBF
   BFileCheckBuf(f,		
 		sizeof(r->lower)+
@@ -2243,26 +2306,8 @@ int WriteCEMFRecord(TFILE *f, CEMF_RECORD *r) {
   WSF0(r->lower);
   WSF0(r->upper);
   
-  for (i = 0; i < m0; i++) {
-    if (isnan(r->bethe[i]) || isinf(r->bethe[i])) {
-      MPrintf(-1, "WriteCEMFRecord invalid bethe: %d %d %d %g\n",
-	      r->lower, r->upper, i, r->bethe[i]);
-    }
-  }
   WSF1(r->bethe, sizeof(float), m0);
-  for (i = 0; i <= m0; i++) {
-    if (isnan(r->born[i]) || isinf(r->born[i])) {
-      MPrintf(-1, "WriteCEMFRecord invalid strength: %d %d %d %g\n",
-	      r->lower, r->upper, i, r->born[i]);
-    }
-  }
   WSF1(r->born, sizeof(float), m0+1);
-  for (i = 0; i < m1; i++) {
-    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
-      MPrintf(-1, "WriteCEFRecord invalid strength: %d %d %d %g\n",
-	      r->lower, r->upper, i, r->strength[i]);
-    }
-  }
   WSF1(r->strength, sizeof(float), m1);
   
 #pragma omp atomic
@@ -2302,6 +2347,14 @@ int WriteCXRecord(TFILE *f, CX_RECORD *r) {
   int n, i;
   int m = 0;
 
+  for (i = 0; i < cx_header.ne0; i++) {
+    if (isnan(r->cx[i]) || isinf(r->cx[i])) {
+      MPrintf(-1, "WriteCXRecord invalid cx: %d %d %d %g\n",
+	      r->b, r->f, i, r->cx[i]);    
+      if (_skip_invalid) return 0;
+    }
+  }
+  
 #pragma omp atomic
   cx_header.ntransitions += 1;
   
@@ -2316,12 +2369,6 @@ int WriteCXRecord(TFILE *f, CX_RECORD *r) {
   WSF0(r->f);
   WSF0(r->vnl);
   
-  for (i = 0; i < cx_header.ne0; i++) {
-    if (isnan(r->cx[i]) || isinf(r->cx[i])) {
-      MPrintf(-1, "WriteCXRecord invalid cx: %d %d %d %g\n",
-	      r->b, r->f, i, r->cx[i]);
-    }
-  }
   WSF1(r->cx, sizeof(double), cx_header.ne0);
 #pragma omp atomic
   cx_header.length += m;
@@ -2333,6 +2380,15 @@ int WriteRCRecord(TFILE *f, RC_RECORD *r) {
   int n, i, m0;
   int m = 0;
 
+  for (i = 0; i < m0; i++) {
+    if (isnan(r->rc[i]) || isinf(r->rc[i])) {
+      MPrintf(-1, "WriteRCRecord invalid strength: %d %d %d %d %d %d %g\n",
+	      rc_header.type, rc_header.nte, rc_header.nde,
+	      r->lower, r->upper, i, r->rc[i]);    
+      if (_skip_invalid) return 0;
+    }
+  }
+  
 #pragma omp atomic
   rc_header.ntransitions += 1;
 
@@ -2345,13 +2401,6 @@ int WriteRCRecord(TFILE *f, RC_RECORD *r) {
 #endif
   WSF0(r->lower);
   WSF0(r->upper);
-  for (i = 0; i < m0; i++) {
-    if (isnan(r->rc[i]) || isinf(r->rc[i])) {
-      MPrintf(-1, "WriteRCRecord invalid strength: %d %d %d %d %d %d %g\n",
-	      rc_header.type, rc_header.nte, rc_header.nde,
-	      r->lower, r->upper, i, r->rc[i]);
-    }
-  }
   WSF1(r->rc, sizeof(float), m0);
   
 #pragma omp atomic
@@ -2364,6 +2413,21 @@ int WriteRRRecord(TFILE *f, RR_RECORD *r) {
   int n, i;
   int m = 0, m0;
 
+  for (i = 0; i < rr_header.nparams; i++) {
+    if (isnan(r->params[i]) || isinf(r->params[i])) {
+      MPrintf(-1, "WriteRRRecord invalid param: %d %d %d %g\n",
+	      r->b, r->f, i, r->params[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
+  for (i = 0; i < rr_header.n_usr; i++) {
+    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
+      MPrintf(-1, "WriteRRRecord invalid strength: %d %d %d %g\n",
+	      r->b, r->f, i, r->strength[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
+    
 #pragma omp atomic
   rr_header.ntransitions += 1;
   
@@ -2388,21 +2452,9 @@ int WriteRRRecord(TFILE *f, RR_RECORD *r) {
 
   if (rr_header.qk_mode == QK_FIT) {
     m0 = rr_header.nparams;
-    for (i = 0; i < m0; i++) {
-      if (isnan(r->params[i]) || isinf(r->params[i])) {
-	MPrintf(-1, "WriteRRRecord invalid param: %d %d %d %g\n",
-		r->b, r->f, i, r->params[i]);
-      }
-    }
     WSF1(r->params, sizeof(float), m0);
   }
   m0 = rr_header.n_usr;
-  for (i = 0; i < m0; i++) {
-    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
-      MPrintf(-1, "WriteRRRecord invalid strength: %d %d %d %g\n",
-	      r->b, r->f, i, r->strength[i]);
-    }
-  }
   WSF1(r->strength, sizeof(float), m0);
 
 #pragma omp atomic
@@ -2417,6 +2469,11 @@ int WriteAIRecord(TFILE *f, AI_RECORD *r) {
   if (1.0 == 1.0 + (double)(r->rate)) {
     return 0;
   }
+  if (isnan(r->rate) || isinf(r->rate)) {
+    MPrintf(-1, "WriteAIRecord invalid rate: %d %d %g\n",
+	    r->b, r->f, r->rate);
+    if (_skip_invalid) return 0;
+  }
   
 #pragma omp atomic
   ai_header.ntransitions += 1;
@@ -2429,10 +2486,6 @@ int WriteAIRecord(TFILE *f, AI_RECORD *r) {
 #endif
   WSF0(r->b);
   WSF0(r->f);
-  if (isnan(r->rate) || isinf(r->rate)) {
-    MPrintf(-1, "WriteAIRecord invalid rate: %d %d %g\n",
-	    r->b, r->f, r->rate);
-  }
   WSF0(r->rate);
 
 #pragma omp atomic
@@ -2443,6 +2496,13 @@ int WriteAIRecord(TFILE *f, AI_RECORD *r) {
 int WriteAIMRecord(TFILE *f, AIM_RECORD *r) {
   int i, n, m = 0;
 
+  for (i = 0; i < r->nsub; i++) {
+    if (isnan(r->rate[i]) || isinf(r->rate[i])) {
+      MPrintf(-1, "WriteAIMRecord invalid rate: %d %d %d %g\n",
+	      r->b, r->f, i, r->rate[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
 #pragma omp atomic
   aim_header.ntransitions += 1;
 
@@ -2457,12 +2517,6 @@ int WriteAIMRecord(TFILE *f, AIM_RECORD *r) {
   WSF0(r->f);
   WSF0(r->nsub);
   
-  for (i = 0; i < r->nsub; i++) {
-    if (isnan(r->rate[i]) || isinf(r->rate[i])) {
-      MPrintf(-1, "WriteAIMRecord invalid rate: %d %d %d %g\n",
-	      r->b, r->f, i, r->rate[i]);
-    }
-  }
   WSF1(r->rate, sizeof(float), r->nsub);
   
 #pragma omp atomic
@@ -2475,6 +2529,20 @@ int WriteCIRecord(TFILE *f, CI_RECORD *r) {
   int n, i;
   int m = 0, m0;
 
+  for (i = 0; i < ci_header.nparams; i++) {
+    if (isnan(r->params[i]) || isinf(r->params[i])) {
+      MPrintf(-1, "WriteCIRecord invalid param: %d %d %d %g\n",
+	      r->b, r->f, i, r->params[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
+  for (i = 0; i < ci_header.n_usr; i++) {
+    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
+      MPrintf(-1, "WriteCIRecord invalid strength: %d %d %d %g\n",
+	      r->b, r->f, i, r->strength[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
 #pragma omp atomic
   ci_header.ntransitions += 1;
 
@@ -2489,20 +2557,8 @@ int WriteCIRecord(TFILE *f, CI_RECORD *r) {
   WSF0(r->f);
   WSF0(r->kl);
   m0 = ci_header.nparams;  
-  for (i = 0; i < m0; i++) {
-    if (isnan(r->params[i]) || isinf(r->params[i])) {
-      MPrintf(-1, "WriteCIRecord invalid param: %d %d %d %g\n",
-	      r->b, r->f, i, r->params[i]);
-    }
-  }
   WSF1(r->params, sizeof(float), m0);
   m0 = ci_header.n_usr;
-  for (i = 0; i < m0; i++) {
-    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
-      MPrintf(-1, "WriteCIRecord invalid strength: %d %d %d %g\n",
-	      r->b, r->f, i, r->strength[i]);
-    }
-  }
   WSF1(r->strength, sizeof(float), m0);
 
 #pragma omp atomic
@@ -2515,10 +2571,17 @@ int WriteCIMRecord(TFILE *f, CIM_RECORD *r) {
   int n, i;
   int m = 0, m0;
 
+  m0 = r->nsub*cim_header.n_usr;
+  for (i = 0; i < m0; i++) {
+    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
+      MPrintf(-1, "WriteCIMRecord invalid strength: %d %d %d %g\n",
+	      r->b, r->f, i, r->strength[i]);
+      if (_skip_invalid) return 0;
+    }
+  }
 #pragma omp atomic
   cim_header.ntransitions += 1;
   
-  m0 = r->nsub*cim_header.n_usr;
 #ifdef USEBF
   BFileCheckBuf(f,
 		sizeof(r->b)+
@@ -2529,12 +2592,6 @@ int WriteCIMRecord(TFILE *f, CIM_RECORD *r) {
   WSF0(r->b);
   WSF0(r->f);
   WSF0(r->nsub);
-  for (i = 0; i < m0; i++) {
-    if (isnan(r->strength[i]) || isinf(r->strength[i])) {
-      MPrintf(-1, "WriteCIMRecord invalid strength: %d %d %d %g\n",
-	      r->b, r->f, i, r->strength[i]);
-    }
-  }
   WSF1(r->strength, sizeof(float), m0);
   
 #pragma omp atomic
@@ -2546,6 +2603,12 @@ int WriteCIMRecord(TFILE *f, CIM_RECORD *r) {
 int WriteSPRecord(TFILE *f, SP_RECORD *r, SP_EXTRA *rx, int utr) {
   int n, m = 0;
 
+  if (isnan(r->strength) || isinf(r->strength)) {
+    MPrintf(-1, "WriteSPRecord invalid strength: %d %d %g\n",
+	    r->lower, r->upper, r->strength);
+    if (_skip_invalid) return 0;
+  }
+  
   if (sp_header.ntransitions == 0) {
     SetLockMPI();
     if (sp_header.ntransitions == 0) {
@@ -2588,10 +2651,6 @@ int WriteSPRecord(TFILE *f, SP_RECORD *r, SP_EXTRA *rx, int utr) {
   WSF0(r->lower);
   WSF0(r->upper);
   WSF0(r->energy);
-  if (isnan(r->strength) || isinf(r->strength)) {
-    MPrintf(-1, "WriteSPRecord invalid strength: %d %d %g\n",
-	    r->lower, r->upper, r->strength);
-  }
   WSF0(r->strength);
   WSF0(r->rrate);
   WSF0(r->trate);
@@ -2610,6 +2669,16 @@ int WriteSPRecord(TFILE *f, SP_RECORD *r, SP_EXTRA *rx, int utr) {
 int WriteRTRecord(TFILE *f, RT_RECORD *r) {
   int i, n, m = 0;
 
+  if (isnan(r->tr) || isinf(r->tr) ||
+      isnan(r->ce) || isinf(r->ce) ||
+      isnan(r->rr) || isinf(r->rr) ||
+      isnan(r->ai) || isinf(r->ai) ||
+      isnan(r->ci) || isinf(r->ci)) {
+    MPrintf(-1, "WriteRTRecord invalid strength: %d %d %g %g %g %g %g\n",
+	    r->dir, r->iblock, r->tr, r->ce, r->rr, r->ai, r->ci);
+    if (_skip_invalid) return 0;
+  }
+  
   if (rt_header.ntransitions == 0) {
     SetLockMPI();
     if (rt_header.ntransitions == 0) {
@@ -2660,6 +2729,14 @@ int WriteRTRecord(TFILE *f, RT_RECORD *r) {
 int WriteDRRecord(TFILE *f, DR_RECORD *r) {
   int n, m = 0;
 
+  if (isnan(r->ai) || isinf(r->ai) ||
+      isnan(r->br) || isinf(r->br) ||
+      isnan(r->total_rate) || isinf(r->total_rate)) {
+    MPrintf(-1, "WriteDRRecord invalid strength: %d %d %g %g %g\n",
+	    r->ilev, r->flev, r->br, r->ai, r->total_rate);
+    if (_skip_invalid) return 0;
+  }
+  
   if (dr_header.ntransitions == 0) {
     SetLockMPI();
     if (dr_header.ntransitions == 0) {
@@ -5190,10 +5267,11 @@ void SaveFloatToInt(float d, int *a) {
   *p = d;
 }
 
-float GetFloatFromInt(int *a) {
+double GetFloatFromInt(int *a) {
   float *p;
   p = (float *) a;
-  return *p;
+  double r = *p;
+  return r;
 }
 
 int JFromENRecord(EN_RECORD *r) {
@@ -5390,7 +5468,7 @@ int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   float sw;
   double e;
   int p, vnl, ibase;
-  long long jj;
+  char sj[16];
 
   nb = 0;
   while (1) {
@@ -5399,7 +5477,7 @@ int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
     fprintf(f2, "\n");
     fprintf(f2, "NELE\t= %d\n", h.nele);
     fprintf(f2, "NLEV\t= %d\n", h.nlevels);
-    fprintf(f2, "  ILEV  IBASE    ENERGY       P   VNL              2J\n");
+    fprintf(f2, "  ILEV  IBASE    ENERGY       P   VNL 2J\n");
     fflush(f2);    
     for (i = 0; i < h.nlevels; i++) {
       n = ReadENRecord(f1, &r, swp);
@@ -5418,10 +5496,10 @@ int PrintENTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	vnl = r.p;
       }
       sw = WFromENRecord(&r);
-      jj = (long long)(sw-1.0);
+      Format2J(sw, sj);
       ibase = IBaseFromENRecord(&r);
-      fprintf(f2, "%6d %6d %15.8E %1d %5d %15lld %-32s %-48s %-s\n",
-	      r.ilev, ibase, e, p, vnl, jj, r.ncomplex, r.sname, r.name);
+      fprintf(f2, "%6d %6d %15.8E %1d %5d %15s %-32s %-48s %-s\n",
+	      r.ilev, ibase, e, p, vnl, sj, r.ncomplex, r.sname, r.name);
     }
     fflush(f2);
     nb += 1;
@@ -5702,6 +5780,7 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   int n, i;
   int nb, nh, utr;
   double e, a, gf;
+  char sj1[16], sj2[16];
 
   nb = 0;
   
@@ -5752,9 +5831,11 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	  gf = OscillatorStrength(h.multipole, e, r.strength, &a);
 	  a /= (mem_en_table[r.upper].sw);
 	  a *= RATE_AU;
-	  fprintf(f2, "%6d %15lld %6d %15lld %13.6E %13.6E %13.6E %13.6E %13.6E %10.3E\n",
-		  r.upper, (long long)(mem_en_table[r.upper].sw-1), 
-		  r.lower, (long long)(mem_en_table[r.lower].sw-1),
+	  Format2J(mem_en_table[r.upper].sw, sj2);
+	  Format2J(mem_en_table[r.lower].sw, sj1);
+	  fprintf(f2, "%6d %15s %6d %15s %13.6E %13.6E %13.6E %13.6E %13.6E %10.3E\n",
+		  r.upper, sj2,
+		  r.lower, sj1, 
 		  (e*HARTREE_EV), 
 		  (rx.sdev*HARTREE_EV), gf, a, r.strength, rx.sci);
 	} else {
@@ -5768,9 +5849,11 @@ int PrintTRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	  gf = OscillatorStrength(h.multipole, e, (double)r.strength, &a);
 	  a /= (mem_en_table[r.upper].sw);
 	  a *= RATE_AU;
-	  fprintf(f2, "%6d %15lld %6d %15lld %13.6E %13.6E %13.6E %13.6E\n",
-		  r.upper, (long long)(mem_en_table[r.upper].sw-1),
-		  r.lower, (long long)(mem_en_table[r.lower].sw-1),
+	  Format2J(mem_en_table[r.upper].sw, sj2);
+	  Format2J(mem_en_table[r.lower].sw, sj1);
+	  fprintf(f2, "%6d %15s %6d %15s %13.6E %13.6E %13.6E %13.6E\n",
+		  r.upper, sj2,
+		  r.lower, sj1, 
 		  (e*HARTREE_EV), gf, a, r.strength);
 	} else {
 	  fprintf(f2, "%6d %6d %13.6E\n", 
@@ -5941,6 +6024,7 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   int m, k, p1, p2;
   float a, e;
   double bte, bms, be, eu;
+  char sj1[16], sj2[16];
 
   nb = 0;
   BornFormFactorTE(&bte);
@@ -6022,9 +6106,11 @@ int PrintCETable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.upper].energy - mem_en_table[r.lower].energy;
-	fprintf(f2, "%6d %15lld %6d %15lld %11.4E %d\n",
-		r.lower, (long long)(mem_en_table[r.lower].sw-1),
-		r.upper, (long long)(mem_en_table[r.upper].sw-1),
+	Format2J(mem_en_table[r.lower].sw, sj1);
+	Format2J(mem_en_table[r.upper].sw, sj2);
+	fprintf(f2, "%6d %15s %6d %15s %11.4E %d\n",
+		r.lower, sj1, 
+		r.upper, sj2, 
 		e*HARTREE_EV, r.nsub);
 	fprintf(f2, "%11.4E %11.4E %11.4E\n", 
 		r.bethe, r.born[0], r.born[1]*HARTREE_EV);
@@ -6433,6 +6519,7 @@ int PrintCXTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   CX_RECORD r;
   int n, i, nb, nh, t;
   double e;
+  char sj1[16], sj2[16];
   
   nb = 0;
   while (1) {
@@ -6493,9 +6580,11 @@ int PrintCXTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {	
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "%6d %15lld %6d %15lld %4d %15.8E\n",
-		r.b, (long long)(mem_en_table[r.b].sw-1),
-		r.f, (long long)(mem_en_table[r.f].sw-1),
+	Format2J(mem_en_table[r.b].sw, sj1);
+	Format2J(mem_en_table[r.f].sw, sj2);
+	fprintf(f2, "%6d %15s %6d %15s %4d %15.8E\n",
+		r.b, sj1,
+		r.f, sj2,
 		r.vnl, e*HARTREE_EV);
 	for (t = 0; t < h.ne0; t++) {
 	  fprintf(f2, "%12.5E %12.5E\n",
@@ -6609,6 +6698,7 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   int n, i, t;
   int nb, nh, k, m;
   float e, eph, ee, phi, rr, eu;
+  char sj1[16], sj2[16];
 
   nb = 0;
   while (1) {
@@ -6687,15 +6777,18 @@ int PrintRRTable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       if (v) {
 	if (r.f >= 0) {
 	  e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	  fprintf(f2, "%6d %15lld %6d %15lld %11.4E %6d\n",
-		  r.b, (long long)(mem_en_table[r.b].sw-1), 
-		  r.f, (long long)(mem_en_table[r.f].sw-1),
+	  Format2J(mem_en_table[r.b].sw, sj1);
+	  Format2J(mem_en_table[r.f].sw, sj2);
+	  fprintf(f2, "%6d %15s %6d %15s %11.4E %6d\n",
+		  r.b, sj1,
+		  r.f, sj2,
 		  (e*HARTREE_EV), r.kl);
 	} else {
 	  e = (double)(*((float *) &r.kl));
 	  r.kl = -r.f;
-	  fprintf(f2, "%6d %15lld %6d %15lld %11.4E %6d\n",
-		  r.b, (long long)(mem_en_table[r.b].sw-1), 
+	  Format2J(mem_en_table[r.b].sw, sj1);
+	  fprintf(f2, "%6d %15s %6d %15lld %11.4E %6d\n",
+		  r.b, sj1,
 		  r.f, (long long)(-1),
 		  (e*HARTREE_EV), r.kl);
 	}
@@ -6764,6 +6857,7 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   int n, i;
   int nb, nh;
   float e, sdr, er;
+  char sj1[16], sj2[16];
   
   nb = 0;
   
@@ -6830,9 +6924,17 @@ int PrintAITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
 	} else {
 	  sdr = 0.0;
 	}
-	fprintf(f2, "%6d %15lld %6d %15lld %11.4E %11.4E %11.4E\n",
-		r.b, (long long)(mem_en_table[r.b].sw-1),
-		r.f, r.f>=0?(long long)(mem_en_table[r.f].sw-1):-1,
+	Format2J(mem_en_table[r.b].sw, sj1);
+	if (r.f >= 0) {
+	  Format2J(mem_en_table[r.f].sw, sj2);
+	} else {
+	  sj2[0] = '-';
+	  sj2[1] = '1';
+	  sj2[2] = '\0';
+	}
+	fprintf(f2, "%6d %15s %6d %15s %11.4E %11.4E %11.4E\n",
+		r.b, sj1,
+		r.f, sj2, 
 		e*HARTREE_EV, (RATE_AU*r.rate), sdr);
       } else {
 	fprintf(f2, "%6d %6d %15.8E\n", r.b, r.f, r.rate);
@@ -7030,6 +7132,7 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
   int nb, nh, m;
   float e, a, e1;
   double bte, bms, be;
+  char sj1[16], sj2[16];
 
   nb = 0;
  
@@ -7111,9 +7214,11 @@ int PrintCITable(TFILE *f1, FILE *f2, int v, int vs, int swp) {
       }
       if (v) {
 	e = mem_en_table[r.f].energy - mem_en_table[r.b].energy;
-	fprintf(f2, "%6d %15lld %6d %15lld %11.4E %2d\n",
-		r.b, (long long)(mem_en_table[r.b].sw-1),
-		r.f, (long long)(mem_en_table[r.f].sw-1),
+	Format2J(mem_en_table[r.b].sw, sj1);
+	Format2J(mem_en_table[r.f].sw, sj2);
+	fprintf(f2, "%6d %15s %6d %15s %11.4E %2d\n",
+		r.b, sj1,
+		r.f, sj2,
 		e*HARTREE_EV, r.kl);
       } else {
 	fprintf(f2, "%6d %6d %2d\n", r.b, r.f, r.kl);
@@ -9269,6 +9374,10 @@ void CombineDBase(char *ipr, char *opr, int k0i, int k1, int kic,
 	    }
 	    if (ix < _ncombex[k]) continue;
 	  }
+	  //1st bit for He-like
+	  //2nd bit for Li-like to Ne-like
+	  //3rd bit for Na-like to Ni-like
+	  //4th bit for Cu-like and lower
 	  if ((k == 2 && (_exk2h&1)) ||
 	      (k > 2 && k <= 10 && (_exk2h&2)) ||
 	      (k > 10 && k <= 28 && (_exk2h&4)) ||
@@ -12405,6 +12514,10 @@ void SetOptionDBase(char *s, char *sp, int ip, double dp) {
   }
   if (0 == strcmp(s, "dbase:print_header")) {
     _print_header = ip;
+    return;
+  }
+  if (0 == strcmp(s, "dbase:skip_invalid")) {
+    _skip_invalid = ip;
     return;
   }
   if (0 == strcmp(s, "dbase:combex")) {

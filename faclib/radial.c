@@ -6542,7 +6542,7 @@ double TotalEnergyGroupMode(int kg, int md) {
   for (t = 0; t < g->n_cfgs; t++) {
     cfg = (CONFIG *) ArrayGet(c, t);
     a = AverageEnergyConfigMode(cfg, md);
-    w = fabs(cfg->sweight);
+    w = ConfigSW(cfg);
     total_energy += a*w;
     g->sweight += w;
   }
