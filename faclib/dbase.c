@@ -10956,6 +10956,16 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 	      for (i = 0; i < h1.ntransitions; i++) {
 		n = ReadTRRecord(f0, &r1, &r1x, swp, utr);
 		if (n == 0) break;
+		double etr = (mem_en_table[r1.upper].energy -
+			      mem_en_table[r1.lower].energy);
+		if (isnan(r1.strength) ||
+		    isinf(r1.strength) ||
+		    r1.strength < 0 ||
+		    etr <= 0) {
+		  printf("invalid TR record: %d %d %d %g %g\n",
+			 k, r1.lower, r1.upper, etr, r1.strength);
+		  continue;
+		}
 		ilo = im[r1.lower];
 		iup = im[r1.upper];
 		if (rg[k][iup].r.energy < rg[k][ilo].r.energy) {
@@ -10974,12 +10984,16 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 		    rt[j]->r.lower = rg[k][ilo].r.ilev;
 		    rt[j]->r.upper = rg[k][iup].r.ilev;
 		  }
-		  e = r1x.energy;
 		  double gf = r1.strength;
 		  double uw = 0.0;
-		  if (e <= 0 || r1x.sdev <= 0 || ilo != im[r1.lower]) {
-		    e = mem_en_table[r1.upper].energy -
-		      mem_en_table[r1.lower].energy;
+		  if (r1x.sdev <= 0 || r1x.energy <= 0) {
+		    e = etr;
+		    r1x.sdev = 0.0;
+		  } else {
+		    e = r1x.energy;
+		  }
+		  if (ilo != im[r1.lower]) {
+		    e = -e;
 		  }
 		  int isuta = MemLevIsUTA(r1.lower);
 		  if (isuta == 0) isuta = MemLevIsUTA(r1.upper);
@@ -10987,7 +11001,8 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 		    gf *= r1x.sci;
 		    uw = r1x.sdev;
 		  }
-		  if (gauges[ig] < 10 && (sd || (isuta && _sfu_smin >= 0 && nmx > 0))) {
+		  if (gauges[ig] < 10 &&
+		      (sd || (isuta && _sfu_smin >= 0 && nmx > 0))) {
 		    s = r1.lower - imin[k];
 		    t = r1.upper - imin[k];
 		    int nlo = 0;
@@ -11110,11 +11125,18 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 		  rt[i]->x.energy /= rt[i]->r.strength;
 		  rt[i]->x.sdev /= rt[i]->r.strength;
 		  rt[i]->x.sci /= rt[i]->r.strength;
+		  double mde = 0.25*(mem_en_table[r1.upper].energy -
+				     mem_en_table[r1.lower].energy);
+		  if (rt[i]->x.energy < mde) rt[i]->x.energy = mde;
 		  e = rt[i]->x.sci - rt[i]->x.energy*rt[i]->x.energy;
 		  if (e <= 0.0) e = 0.0;
 		  else e *= _cwf;
 		  e = sqrt(e + rt[i]->x.sdev);
 		  rt[i]->x.sdev = e;
+		  mde = 0.5*rt[i]->x.energy;
+		  if (rt[i]->x.sdev > mde) {
+		    rt[i]->x.sdev = mde;
+		  }
 		  rt[i]->x.sci = 1.0;
 		  WriteTRRecord(f1[1], &(rt[i]->r), &(rt[i]->x), iuta);
 		  nt1++;

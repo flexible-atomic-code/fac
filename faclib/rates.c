@@ -1775,10 +1775,27 @@ int SetEleDist(int i, int np, double *p0) {
 }
 
 double EleMaxwellTemp() {
-  if (iedist == 0 || iedist == 2 || iedist == 5 || iedist == 6) {
+  if (iedist == 0 ||
+      iedist == 2 ||
+      iedist == 5 ||
+      iedist == 6 ||
+      iedist == 8) {
     return ele_dist[iedist].params[0];
   }
   return 0.0;
+}
+
+double EleBeamEnergy() {
+  if (iedist == 1 ||
+      iedist == 7 ||
+      iedist == 9) {
+    return ele_dist[iedist].params[0];
+  }
+  return 0.0;
+}
+
+double EleDistParam(int i) {
+  return ele_dist[iedist].params[i];
 }
 
 int SetCxtDist(int i, int np, double *p0) {
@@ -1994,7 +2011,7 @@ int InitRates(void) {
   ipdist = 0;
   ixdist = 0;
   
-  i = 0; /* Maxwellian */
+  i = 0; /* 0: Maxwellian */
   ele_dist[i].nparams = 3;
   ele_dist[i].params = (double *) malloc(sizeof(double)*3);
   ele_dist[i].params[0] = 1E3;
@@ -2002,7 +2019,7 @@ int InitRates(void) {
   ele_dist[i].params[2] = 1E10;
   ele_dist[i].dist = Maxwell;
 
-  i++; /* Gaussian */
+  i++; /* 1: Gaussian */
   ele_dist[i].nparams = 4;
   ele_dist[i].params = (double *) malloc(sizeof(double)*4);
   ele_dist[i].params[0] = 1.0E3;
@@ -2011,7 +2028,7 @@ int InitRates(void) {
   ele_dist[i].params[3] = 1E3+250.0;
   ele_dist[i].dist = Gaussian;
 
-  i++; /* MaxPower */
+  i++; /* 2: MaxPower */
   ele_dist[i].nparams = 7;
   ele_dist[i].params = (double *) malloc(sizeof(double)*(7+2));
   ele_dist[i].params[0] = 1.0E3;
@@ -2023,7 +2040,7 @@ int InitRates(void) {
   ele_dist[i].params[6] = 1E10;
   ele_dist[i].dist = MaxPower;
 
-  i++; /* Power */
+  i++; /* 3: Power */
   ele_dist[i].nparams = 3;
   ele_dist[i].params = (double *) malloc(sizeof(double)*3);
   ele_dist[i].params[0] = 1.5;
@@ -2031,7 +2048,7 @@ int InitRates(void) {
   ele_dist[i].params[2] = 1E7;
   ele_dist[i].dist = PowerLaw;
 
-  i++; /* shifted Maxwellian */
+  i++; /* 4: shifted Maxwellian */
   ele_dist[i].nparams = 4;
   ele_dist[i].params = (double *) malloc(sizeof(double)*4);
   ele_dist[i].params[0] = 1e1;
@@ -2040,7 +2057,7 @@ int InitRates(void) {
   ele_dist[i].params[3] = 1e5;  
   ele_dist[i].dist = SMaxwell;
 
-  i++; /* Maxwellian with powerlaw tail, smooth match*/
+  i++; /* 5: Maxwellian with powerlaw tail, smooth match*/
   ele_dist[i].nparams = 5;
   ele_dist[i].params = (double *) malloc(sizeof(double)*(5+1));
   ele_dist[i].params[0] = 1e2;
@@ -2050,7 +2067,7 @@ int InitRates(void) {
   ele_dist[i].params[4] = 1E8;
   ele_dist[i].dist = Hybrid;
 
-  i++; /* double Maxwellian */
+  i++; /* 6: double Maxwellian */
   ele_dist[i].nparams = 5;
   ele_dist[i].params = (double *) malloc(sizeof(double)*5);
   ele_dist[i].params[0] = 1e2;
@@ -2060,7 +2077,7 @@ int InitRates(void) {
   ele_dist[i].params[4] = 1E10;
   ele_dist[i].dist = DoubleMaxwell;
   
-  i++; /* MonoEnergy */
+  i++; /* 7: MonoEnergy */
   ele_dist[i].nparams = 4;
   ele_dist[i].params = (double *) malloc(sizeof(double)*4);
   ele_dist[i].params[0] = 1.0E3;
@@ -2069,7 +2086,7 @@ int InitRates(void) {
   ele_dist[i].params[3] = 1E3+5.0;
   ele_dist[i].dist = MonoEnergy;
 
-  i++; /* Fermi-Dirac */
+  i++; /* 8: Fermi-Dirac */
   ele_dist[i].nparams = 5;
   ele_dist[i].params = (double *) malloc(sizeof(double)*5);
   ele_dist[i].params[0] = 1E3;
@@ -2079,7 +2096,7 @@ int InitRates(void) {
   ele_dist[i].params[4] = 1E10;
   ele_dist[i].dist = FermiDirac;
 
-  i++; /* Voigt */
+  i++; /* 9: Voigt */
   ele_dist[i].nparams = 5;
   ele_dist[i].params = (double *) malloc(sizeof(double)*5);
   ele_dist[i].params[0] = 1e3;
