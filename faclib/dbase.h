@@ -846,6 +846,7 @@ double GetFloatFromInt(int *a);
 void Format2J(float sw, char *s);
 int SkipInvalid();
 void SetSkipInvalid(int m);
+int MemLevIsUTA(int i);
 
 #endif
 

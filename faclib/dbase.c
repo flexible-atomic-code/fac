@@ -5310,6 +5310,20 @@ int MemENTable(char *fn) {
   return MemENTableWC(fn, 0, NULL, NULL);
 }
 
+int MemLevIsUTA(int i) {
+  if (mem_en_table == NULL) {
+    printf("MemENTable not built for level: %d\n", i);
+    return 0;
+  }
+  if (i >= mem_en_table_size) {
+    printf("MemENTable out of bounds: %d >= %d\n", i, mem_en_table_size);
+    return 0;
+  }
+  if (mem_en_table[i].j >= 0) return 0;
+  if (mem_en_table[i].j == -2 || mem_en_table[i].j == -8) return 0;
+  return 1;
+}
+
 int MemENTableWC(char *fn, int k0, int *ifk, short ***nc) {
   F_HEADER fh;  
   EN_HEADER h;
@@ -10944,6 +10958,11 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 		if (n == 0) break;
 		ilo = im[r1.lower];
 		iup = im[r1.upper];
+		if (rg[k][iup].r.energy < rg[k][ilo].r.energy) {
+		  t = ilo;
+		  ilo = iup;
+		  iup = t;
+		}
 		if (rg[k][iup].r.energy > rg[k][ilo].r.energy) {
 		  j = iup*ngrp[k] + ilo;
 		  if (rt[j] == NULL) {
@@ -10958,18 +10977,17 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 		  e = r1x.energy;
 		  double gf = r1.strength;
 		  double uw = 0.0;
-		  if (e <= 0 || r1x.sdev <= 0) {
+		  if (e <= 0 || r1x.sdev <= 0 || ilo != im[r1.lower]) {
 		    e = mem_en_table[r1.upper].energy -
 		      mem_en_table[r1.lower].energy;
 		  }
-		  int isuta = 0;
-		  if (mem_en_table[r1.lower].ibase == -mem_en_table_size-1 ||
-		      mem_en_table[r1.upper].ibase == -mem_en_table_size-1) {
-		    isuta = 1;
+		  int isuta = MemLevIsUTA(r1.lower);
+		  if (isuta == 0) isuta = MemLevIsUTA(r1.upper);
+		  if (isuta) {
 		    gf *= r1x.sci;
 		    uw = r1x.sdev;
 		  }
-		  if (ig < 10 && (sd || (isuta && _sfu_smin >= 0 && nmx > 0))) {
+		  if (gauges[ig] < 10 && (sd || (isuta && _sfu_smin >= 0 && nmx > 0))) {
 		    s = r1.lower - imin[k];
 		    t = r1.upper - imin[k];
 		    int nlo = 0;
@@ -11227,6 +11245,11 @@ void CollapseDBase(char *ipr, char *opr0, int k0, int k1,
 	    if (n == 0) break;
 	    ilo = im[r2.lower];
 	    iup = im[r2.upper];
+	    if (rg[k][iup].r.energy < rg[k][ilo].r.energy) {
+	      t = ilo;
+	      ilo = iup;
+	      iup = t;
+	    }
 	    if (rg[k][iup].r.energy > rg[k][ilo].r.energy) {
 	      j = iup*ngrp[k] + ilo;
 	      if (rt[j] == NULL) {
