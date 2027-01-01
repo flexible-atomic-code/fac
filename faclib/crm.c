@@ -4904,7 +4904,7 @@ void PrintIB(FILE *f, int i) {
 
 int LevelPopulation(void) {
   int i, k, n, m;
-  double d, c, zb, na;
+  double d, c, zb, na, te, te0, ne0;
   ION *ion, *ion1;
 
   if (_silent <= 0) {
@@ -4918,13 +4918,21 @@ int LevelPopulation(void) {
     } else {
       printf("Population Iteration: %d blocks %d levels\n", blocks->dim, n);
     }
+    fflush(stdout);
   }
+  
+  te = EleMaxwellTemp();
+  te0 = te;
+  if (te0 <= 0) {
+    te0 = EleDistParam(0);
+  }
+  ne0 = electron_density*1e10;
+  te /= HARTREE_EV;
   if (_ltepop > 0) {
     int ig, ig1, p, p1;
     LBLOCK *blk, *blk1, *blk2;
-    double e0, e1, te, lam2, nt, te0, ne0;
+    double e0, e1, te, lam2, nt;
 
-    te = EleMaxwellTemp();
     if (te <= 0) {
       printf("LTE pop with invalid temp: %g\n", te);
       return 0;
@@ -4933,9 +4941,7 @@ int LevelPopulation(void) {
       printf("LTE pop with 0 electron density\n");
       return 0;
     }
-    te0 = te;
-    ne0 = electron_density*1e10;
-    te /= HARTREE_EV;
+
     lam2 = 2*PI/te;
     c = 2/(lam2*sqrt(lam2)*ne0*VOLUME_AU);
     ig1 = -1;
@@ -5051,6 +5057,7 @@ int LevelPopulation(void) {
 	printf("zbar: %11.4E %11.4E %11.4E %11.4E\n",
 	       te0, ne0, zb, TotalSize());
       }
+      fflush(stdout);
     }
     return 0;
   }
@@ -5076,11 +5083,11 @@ int LevelPopulation(void) {
       }
       zb /= na;
       if (ProcID() >= 0) {
-	printf("pid=%06d %5d %11.4E %11.4E %11.4E %11.4E %11.4E\n",
-	       ProcID(), i, d, zb, wt1-wt0, wt1-wt00, TotalSize());
+	printf("pid=%06d %5d %11.4E %11.4E %11.4E %11.4E %11.4E %11.4E %11.4E\n",
+	       ProcID(), i, d, te0, ne0, zb, wt1-wt0, wt1-wt00, TotalSize());
       } else {
-	printf("%5d %11.4E %11.4E %11.4E %11.4E %11.4E\n",
-	       i, d, zb, wt1-wt0, wt1-wt00, TotalSize());
+	printf("%5d %11.4E %11.4E %11.4E %11.4E %11.4E %11.4E %11.4E\n",
+	       i, d, te0, ne0, zb, wt1-wt0, wt1-wt00, TotalSize());
       }
     }
     wt0 = wt1;
@@ -5096,6 +5103,7 @@ int LevelPopulation(void) {
 	printf("max iteration reached %d\n", i);
       }
     }
+    fflush(stdout);
   }
   return 0;
 }
